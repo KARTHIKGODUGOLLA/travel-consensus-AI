@@ -3,6 +3,8 @@ import {allStops,clock,defaultBrief,dollars,generate,goodTrip,newId,newTraveler,
 import {e,icon,dl} from "./ui.mjs";
 import {home,setup,itinerary,savedTrips,stopForm} from "./views.mjs";
 
+import {worldPlanner} from "./world.mjs";
+const world=worldPlanner({go,paint,message,modal});
 const prefix="triageable.trip.v1.", sessionKey="triageable.current.v1";
 const main=document.querySelector("main"), dialog=document.querySelector("#dialog"), toast=document.querySelector("#toast");
 let trip=null, brief=defaultBrief(), day=0, editing=false, toastTimer, modalTrigger, transientSaved=false;
@@ -47,21 +49,22 @@ function go(hash) {
 }
 function route() {
   const route=location.hash.slice(1);
-  return ["setup","plan","saved"].includes(route)?route:"home";
+  return ["setup","plan","saved","journey"].includes(route)?route:"home";
 }
 function paint() {
   if(dialog.open) dialog.close();
   const r=route(), validPlan=r==="plan" && trip;
-  if(r==="plan"&&!trip){location.replace("#home");return;}
+  if((r==="journey"&&!world.current)||(r==="plan"&&!trip)){location.replace("#home");return;}
   if(trip) day=Math.min(Math.max(day,0),trip.days.length-1);
-  main.innerHTML=r==="setup"?setup(brief,editing):validPlan?itinerary(trip,day,isSaved()):r==="saved"?savedTrips(listTrips()):home(defaultBrief());
-  const count=listTrips().length, counter=document.querySelector("#saved-count");
+  const journeys=world.saved();
+  main.innerHTML=r==="journey"?world.view():r==="setup"?setup(brief,editing):validPlan?itinerary(trip,day,isSaved()):r==="saved"?savedTrips(listTrips(),world.rows(journeys)):home(defaultBrief());
+  const count=listTrips().length+journeys.length, counter=document.querySelector("#saved-count");
   counter.textContent=count?String(count):"";counter.hidden=!count;
   const planNav=document.querySelector("#nav-plan"),savedNav=document.querySelector("#nav-saved");
   planNav.toggleAttribute("data-current",r!=="saved");savedNav.toggleAttribute("data-current",r==="saved");
   if(r==="saved"){savedNav.setAttribute("aria-current","page");planNav.removeAttribute("aria-current");}
   else{planNav.setAttribute("aria-current","page");savedNav.removeAttribute("aria-current");}
-  document.title=(validPlan?trip.brief.title:r==="saved"?"Saved trips":r==="setup"?"Trip details":"Boston trip planner")+" · Triageable";
+  document.title=(validPlan?trip.brief.title:r==="saved"?"Saved trips":r==="setup"?"Trip details":r==="journey"?world.current.destination+" itinerary":"Travel planner")+" · Triageable";
 }
 function modal(title,body) {
   if(!dialog.open) modalTrigger=document.activeElement;
@@ -79,7 +82,7 @@ document.addEventListener("click",event=>{
   const act=button.dataset.act,id=button.dataset.id ?? "";
   if(act==="close-dialog"){dialog.close();return;}
   if(act==="help") {
-    modal("How Triageable works",`<ol class="guide-steps"><li><b>Set up your trip.</b><p>Choose a start date, up to five days, and up to six travelers. Or open a Boston starter itinerary.</p></li><li><b>Make room for everyone.</b><p>Add interests and must-sees. The planner schedules from a curated Boston guide and checks the dates, timing, and activity budget.</p></li><li><b>Make it yours.</b><p>Use the menu beside a stop to edit, replace, or lock it. Save in this browser, or export a copy for your group.</p></li></ol><div class="dialog-actions"><button class="primary" data-act="close-dialog">Got it</button></div>`);return;
+    modal("How Triageable works",`<ol class="guide-steps"><li><b>Set up your trip.</b><p>Enter any destination, choose your dates, and tell us how many people are going.</p></li><li><b>Make room for everyone.</b><p>Start with a flexible outline. Explore nearby places on Maps, then add your own stops and times. Our Boston guides also include curated places and group preferences.</p></li><li><b>Make it yours.</b><p>Save your trip in this browser or download an itinerary to send to your group.</p></li></ol><div class="dialog-actions"><button class="primary" data-act="close-dialog">Got it</button></div>`);return;
   }
   if(act==="sample") {
     const t=THEMES.find(t=>t.id===id);if(!t)return;
@@ -179,7 +182,7 @@ document.addEventListener("submit",event=>{
   const form=event.target;if(!["quick-form","setup-form","stop-form"].includes(form.id))return;
   event.preventDefault();const f=new FormData(form);
   if(form.id==="quick-form"){
-    brief=defaultBrief();brief.days=Number(f.get("days"));brief.start=String(f.get("start"));brief.travelers=Array.from({length:Number(f.get("people"))},(_,i)=>newTraveler(i+1));editing=false;keep();go("setup");return;
+    if(!String(f.get("destination")||"").trim()){form.elements.destination.focus();return;}world.start(f);return;
   }
   if(form.id==="setup-form"){
     try {readSetup();const prior=editing?trip:null;trip=generate(brief,prior);if(!prior)transientSaved=false;editing=false;day=0;let ok=true;if(isSaved())ok=save();keep();go("plan");if(ok)message("Your itinerary is ready.");}

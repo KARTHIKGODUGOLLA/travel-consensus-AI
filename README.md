@@ -2,7 +2,7 @@
 
 ## Triageable web planner
 
-[Open the Boston trip planner](https://triageable.com/) or [run it locally](web/README.md). Create a trip for one to six travelers, choose must-see stops, and edit or lock the itinerary. Saved trips stay in the current browser and can be exported for another device.
+[Open Triageable](https://triageable.com/) or [run it locally](web/README.md). Build a day-by-day itinerary for any destination, edit activities and times, save trips in your browser, and download a copy to share. The Boston collection also offers curated stops and group preference planning.
 
 ## Original Streamlit prototype
 

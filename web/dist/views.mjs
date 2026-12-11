@@ -15,20 +15,20 @@ export function home(b) {
     <section class="hero" aria-labelledby="page-title">
       <img class="hero-art" src="./assets/new-england-road.webp" alt="" fetchpriority="high" width="1536" height="1024">
       <div class="hero-veil"></div>
-      <div class="hero-copy"><p class="eyebrow">${icon("compass",16)} BOSTON TRIP PLANNER</p>
-        <h1 id="page-title">Take the<br><em>scenic route.</em></h1>
-        <p>Plan a Boston getaway around the places and people you love.</p>
+      <div class="hero-copy"><p class="eyebrow">${icon("compass",16)} GROUP TRAVEL PLANNER</p>
+        <h1 id="page-title">Your trip,<br><em>day by day.</em></h1>
+        <p>Bring your dates, places, and people together in one itinerary.</p>
       </div>
     </section>
-    <form id="quick-form" class="quick-form" aria-label="Start a Boston trip">
-      <div class="trip-field fixed-field"><span class="trip-label">${icon("pin",16)} Destination</span><span class="home-value">Boston, MA</span></div>
+    <form id="quick-form" class="quick-form" aria-label="Start a trip">
+      <label class="trip-field"><span class="trip-label">${icon("pin",16)} Destination</span><input class="home-value destination-input" name="destination" placeholder="Where to?" required maxlength="90" autocomplete="off"></label>
       <label class="trip-field"><span class="trip-label">${icon("calendar",16)} Start date</span><input class="home-value" name="start" type="date" required value="${e(b.start)}"></label>
       ${homeSelect("days","Trip length",dayChoices,b.days,"sunrise")}
       ${homeSelect("people","Travelers",personChoices,b.travelers.length,"group")}
       <button class="primary hero-button" type="submit">Plan my trip</button>
     </form>
     <section class="collections" aria-labelledby="collections-title"><div class="section-head"><div>
-      <h2 id="collections-title">Start with an itinerary</h2><p>Pick a Boston trip and make it yours.</p></div></div>
+      <h2 id="collections-title">The Boston collection</h2><p>Three ready-to-edit itineraries from our first city guide.</p></div></div>
       <div class="card-grid">${THEMES.map(t=>`<button class="postcard" data-act="sample" data-id="${t.id}" aria-label="Open ${e(t.name)} itinerary">
         <div class="card-pic"><img src="./assets/${t.image}.webp" width="720" height="327" alt="${e(t.alt)}"><span class="days-pill">${icon("calendar",14)} ${t.days} days</span></div>
         <div class="card-bottom"><div><span class="card-meta">${e(t.meta)}</span><h3>${e(t.name)}</h3></div><span class="card-open">${icon("compass",21)}</span></div>
@@ -100,10 +100,10 @@ export function itinerary(trip,index,saved) {
     ${warnings.length?`<ul>${warnings.map(w=>`<li>${e(w)}</li>`).join("")}</ul>`:""}
     <p>Travel times and costs are estimates. Check official hours, holiday changes, tickets, and food or access requirements with the venue. Lodging, transport fares, and other meals are outside this budget.</p></section></div>`;
 }
-export function savedTrips(trips) {
+export function savedTrips(trips,worldRows="") {
   return `<div class="shell inner-page saved-page"><div class="page-intro"><p class="eyebrow">${icon("bookmark",15)} YOUR COLLECTION</p><h1 id="page-title">Saved <em>trips.</em></h1><p>Itineraries saved in this browser.</p></div>
     <div class="saved-action"><button class="secondary" data-act="import">${icon("download",16)} Import a trip</button><a href="#home" class="primary">${icon("plus",16)} Plan a trip</a></div>
-    ${trips.length?`<div class="saved-list">${trips.map(t=>{const b=t.brief;return `<div class="saved-item"><img src="./assets/${THEMES.find(t=>t.id===b.theme)?.image||"beacon-hill"}.webp" alt="" width="135" height="95"><div><span class="eyebrow">BOSTON</span><h2>${e(b.title)}</h2><p>${e(dateRange(b))} · ${plural(b.travelers.length,"traveler")}</p></div><div class="saved-buttons"><button class="secondary" data-act="open" data-id="${e(t.id)}">Open trip</button><button class="icon-btn" data-act="delete-trip" data-id="${e(t.id)}" aria-label="Delete ${e(b.title)}">${icon("trash",17)}</button></div></div>`;}).join("")}</div>`:`<div class="panel empty-list">${icon("bookmark",28)}<h2>Your first getaway goes here.</h2><p>Open an itinerary and choose <b>Save trip</b> to keep it here.</p><button class="secondary" data-act="sample" data-id="classic">Explore the Boston classic</button></div>`}</div>`;
+    ${trips.length||worldRows?`<div class="saved-list">${worldRows}${trips.map(t=>{const b=t.brief;return `<div class="saved-item"><img src="./assets/${THEMES.find(t=>t.id===b.theme)?.image||"beacon-hill"}.webp" alt="" width="135" height="95"><div><span class="eyebrow">BOSTON</span><h2>${e(b.title)}</h2><p>${e(dateRange(b))} · ${plural(b.travelers.length,"traveler")}</p></div><div class="saved-buttons"><button class="secondary" data-act="open" data-id="${e(t.id)}">Open trip</button><button class="icon-btn" data-act="delete-trip" data-id="${e(t.id)}" aria-label="Delete ${e(b.title)}">${icon("trash",17)}</button></div></div>`;}).join("")}</div>`:`<div class="panel empty-list">${icon("bookmark",28)}<h2>Your saved itineraries</h2><p>Open an itinerary and choose <b>Save trip</b> to keep it here.</p><a class="secondary" href="#home">Start planning</a></div>`}</div>`;
 }
 export function stopForm(day,s=null,swap=false) {
   const kind=s?.kind || "visit", selected=swap?"":s?.place || "";
