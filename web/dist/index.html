@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#faf9f5">
+<meta name="description" content="Plan a Boston getaway around your group’s interests, dates and budget. Explore an itinerary, make it yours and save it for the road.">
+<link rel="icon" type="image/svg+xml" href="./assets/mark.svg">
+<link rel="preload" href="./assets/dm-sans.woff" as="font" type="font/woff" crossorigin>
+<link rel="preload" href="./assets/playfair-italic.woff" as="font" type="font/woff" crossorigin>
+<link rel="stylesheet" href="./styles.css">
+<title>Triageable · Boston trip planner</title>
+</head>
+<body>
+<a href="#main" class="skip">Skip to content</a>
+<header class="top"><div class="top-inner">
+<a class="brand" href="#home" aria-label="Triageable home"><img src="./assets/mark.svg" alt="" width="36" height="36"><span>Triageable</span></a>
+<nav aria-label="Main navigation"><a href="#home" id="nav-plan"><span class="nav-long">Trip planner</span><span class="nav-short">Planner</span></a><a href="#saved" id="nav-saved"><span class="nav-long">Saved trips</span><span class="nav-short">Saved</span><span id="saved-count"></span></a></nav>
+<button class="help-nav" type="button" data-act="help">How it works</button>
+</div></header>
+<main id="main" tabindex="-1"><noscript>Enable JavaScript to create and edit your itinerary.</noscript></main>
+<footer><div class="footer-inner"><span><img src="./assets/mark.svg" alt="" width="22" height="22"> Triageable</span><span>Boston, Massachusetts</span><button class="text-btn" data-act="help">Planner guide</button></div></footer>
+<dialog id="dialog" aria-labelledby="dialog-title"></dialog>
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+<script type="module" src="./app.mjs"></script>
+</body>
+</html>

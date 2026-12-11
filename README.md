@@ -1,5 +1,11 @@
 # Travel Consensus AI
 
+## Triageable web planner
+
+[Open the Boston trip planner](https://triageable.noisyrain135.chatgpt.site) or [run it locally](web/README.md). Create a trip for one to six travelers, choose must-see stops, and edit or lock the itinerary. Saved trips stay in the current browser and can be exported for another device.
+
+## Original Streamlit prototype
+
 A Python and Streamlit prototype for planning a group trip around competing
 preferences. It shows itinerary tradeoffs, collects feedback, previews a
 disruption replan, and demonstrates preference-weight updates after a trip.
