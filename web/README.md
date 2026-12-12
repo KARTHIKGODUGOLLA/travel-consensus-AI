@@ -1,12 +1,16 @@
 # Triageable travel planner
 
-Plan up to five days for one to six travelers at any destination on https://triageable.com. Start with a day-by-day outline, personalize stops and times, explore places on Maps, save locally, and download the itinerary. Three illustrated Boston field guides also offer curated scheduling.
+Plan one to 30 days for up to six travelers at https://triageable.com. Search destinations, browse places, build a wishlist, organize daily stops alongside a map, save in the browser, and download an itinerary. Three illustrated Boston field guides also offer curated scheduling.
 
 ## Run locally
 
-From this directory, serve the site with `python3 -m http.server 8000 --directory dist` and open `http://localhost:8000`. The frontend uses native JavaScript modules and includes its fonts and illustrations. Run `node --test tests/planner.test.mjs` with Node 22 or later to check the scheduling and storage format.
+From this directory, serve the site with `python3 -m http.server 8000 --directory dist` and open `http://localhost:8000`. The frontend uses native JavaScript modules and includes its fonts and illustrations. Run `node --test tests/*.test.mjs` with Node 22 or later to check the scheduling and storage format.
 
 ## How planning works
+
+The map workspace uses Leaflet and OpenStreetMap tiles. Local autocomplete uses Natural Earth populated places (1:50m, public domain) plus additional destinations. Photon handles live geocoding. Nearby discoveries come from Wikipedia and OpenStreetMap Overpass, with Wikimedia photo credits linked from each thumbnail. A built-in set of city guides supplies suggestions even when searches are slow. Availability depends on the public services. No API keys are needed.
+
+Map lines show stop order. Travel estimates use straight-line distance with a 1.25 detour factor and speeds of 4.5 km/h on foot and 28 km/h by car. Each estimate opens directions on Google Maps. Drag a stop onto another stop to reorder their time slots or onto a day to move it. The edit dialog offers controls for the same actions.
 
 In the Boston collection, the browser schedules visits from the 25-place catalog in `dist/catalog.mjs`. It fits required stops around existing locks, then scores other options against each traveler's interests, earlier representation, travel distance, and the remaining budget. A review panel shows which interests were represented and flags unresolved must-sees, overlaps, transfer conflicts, and budget overruns.
 

@@ -7,17 +7,19 @@
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Triageable">
 <meta property="og:title" content="Triageable · Travel planner">
-<meta property="og:description" content="Build a day-by-day itinerary for any destination and share it with your group.">
+<meta property="og:description" content="Find places, map your route, and build a day-by-day itinerary to share with your group.">
 <meta property="og:url" content="https://triageable.com/">
 <meta property="og:image" content="https://triageable.com/assets/new-england-road.webp">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#faf9f5">
-<meta name="description" content="Build a day-by-day itinerary for any destination and share it with your group.">
+<meta name="description" content="Find places, map your route, and build a day-by-day itinerary to share with your group.">
 <link rel="icon" type="image/svg+xml" href="./assets/mark.svg">
 <link rel="preload" href="./assets/dm-sans.woff" as="font" type="font/woff" crossorigin>
 <link rel="preload" href="./assets/playfair-italic.woff" as="font" type="font/woff" crossorigin>
+<link rel="stylesheet" href="./leaflet/leaflet.css">
 <link rel="stylesheet" href="./styles.css">
+<link rel="stylesheet" href="./workspace.css">
 <title>Triageable · Travel planner</title>
 </head>
 <body>
@@ -34,6 +36,7 @@
 </div></footer>
 <dialog id="dialog" aria-labelledby="dialog-title"></dialog>
 <div id="toast" class="toast" role="status" aria-live="polite"></div>
+<script defer src="./leaflet/leaflet.min.js"></script>
 <script type="module" src="./app.mjs"></script>
 </body>
 </html>

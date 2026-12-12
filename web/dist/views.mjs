@@ -1,5 +1,5 @@
 import {AREAS,BY_ID,PLACES,THEMES,INTERESTS,hours} from "./catalog.mjs";
-import {PACES,MODES,allStops,clock,dateLabel,dateRange,directions,dollars,groupFit,issues,sorted,total,transfer,coords} from "./planner.mjs";
+import {PACES,MODES,allStops,clock,dayAt,dateLabel,dateRange,directions,dollars,groupFit,issues,sorted,total,transfer,coords} from "./planner.mjs";
 import {e,icon,select,options,attr} from "./ui.mjs";
 
 const areaNames=Object.fromEntries(Object.entries(AREAS).map(([k,v])=>[k,v.name]));
@@ -17,18 +17,18 @@ export function home(b) {
       <div class="hero-veil"></div>
       <div class="hero-copy"><p class="eyebrow">${icon("compass",16)} GROUP TRAVEL PLANNER</p>
         <h1 id="page-title">Your trip,<br><em>day by day.</em></h1>
-        <p>Bring your dates, places, and people together in one itinerary.</p>
+        <p>Find places you’ll love and see each day’s plans on the map.</p>
       </div>
     </section>
     <form id="quick-form" class="quick-form" aria-label="Start a trip">
-      <label class="trip-field"><span class="trip-label">${icon("pin",16)} Destination</span><input class="home-value destination-input" name="destination" placeholder="Where to?" required maxlength="90" autocomplete="off"></label>
+      <div class="trip-field destination-field"><label class="trip-label" for="destination">${icon("pin",16)} Destination</label><input id="destination" class="home-value destination-input" role="combobox" aria-autocomplete="list" aria-controls="destinations" aria-expanded="false" name="destination" placeholder="Where to?" required maxlength="160" autocomplete="off"><div id="destinations" class="destinations" role="listbox" aria-label="Destination suggestions" hidden></div></div>
       <label class="trip-field"><span class="trip-label">${icon("calendar",16)} Start date</span><input class="home-value" name="start" type="date" required value="${e(b.start)}"></label>
-      ${homeSelect("days","Trip length",dayChoices,b.days,"sunrise")}
+      <label class="trip-field"><span class="trip-label">${icon("calendar",16)} End date</span><input class="home-value" name="end" type="date" required value="${dayAt(b.start,b.days-1)}"></label>
       ${homeSelect("people","Travelers",personChoices,b.travelers.length,"group")}
       <button class="primary hero-button" type="submit">Plan my trip</button>
     </form>
     <section class="collections" aria-labelledby="collections-title"><div class="section-head"><div>
-      <h2 id="collections-title">The Boston collection</h2><p>Three ready-to-edit itineraries from our first city guide.</p></div></div>
+      <h2 id="collections-title">Boston city guides</h2><p>Open a ready-made itinerary and make it yours.</p></div></div>
       <div class="card-grid">${THEMES.map(t=>`<button class="postcard" data-act="sample" data-id="${t.id}" aria-label="Open ${e(t.name)} itinerary">
         <div class="card-pic"><img src="./assets/${t.image}.webp" width="720" height="327" alt="${e(t.alt)}"><span class="days-pill">${icon("calendar",14)} ${t.days} days</span></div>
         <div class="card-bottom"><div><span class="card-meta">${e(t.meta)}</span><h3>${e(t.name)}</h3></div><span class="card-open">${icon("compass",21)}</span></div>
@@ -83,7 +83,7 @@ export function itinerary(trip,index,saved) {
   const b=trip.brief,d=trip.days[index],day={...d,stops:sorted(d.stops)},warnings=issues(trip); const route=directions(day);
   return `<div class="shell inner-page"><div class="crumb"><a href="#home">Trip planner</a>${icon("chevron",14)}<span>Itinerary</span></div>
     <div class="plan-head"><div><p class="eyebrow">${icon("pin",15)} BOSTON, MASSACHUSETTS</p><h1 id="page-title">${e(b.title)}</h1><div class="plan-meta"><span>${icon("calendar",16)} ${e(dateRange(b))}</span><span>${icon("group",16)} ${plural(b.travelers.length,"traveler")}</span><span>${icon("leaf",16)} ${e(PACES[b.pace])}</span></div></div>
-    <div class="actions"><button class="secondary" data-act="export">${icon("share",16)} Export</button><button class="${saved?"secondary is-saved":"primary"}" data-act="save">${icon(saved?"check":"bookmark",16)} ${saved?"Saved":"Save trip"}</button></div></div>
+    <div class="actions"><button class="secondary" data-act="map-copy">${icon("map",16)} Plan a copy on map</button><button class="secondary" data-act="export">${icon("share",16)} Export</button><button class="${saved?"secondary is-saved":"primary"}" data-act="save">${icon(saved?"check":"bookmark",16)} ${saved?"Saved":"Save trip"}</button></div></div>
     <div class="plan-grid"><section class="panel day-panel" aria-label="Daily itinerary">
       <div class="day-tabs" aria-label="Choose a day">${trip.days.map((d,i)=>`<button class="${i===index?"active":""}" data-act="day" data-i="${i}" aria-pressed="${i===index}"><b>Day ${i+1}</b><span>${e(dateLabel(d.date,{weekday:"short"})+" "+Number(d.date.slice(-2)))}</span></button>`).join("")}</div>
       <div class="day-body"><div class="panel-heading day-heading"><div><span class="eyebrow">DAY ${index+1}</span><h2>${e(simpleDay(d.date))}</h2></div>${route?`<a class="text-btn" href="${e(route)}" target="_blank" rel="noopener noreferrer">${icon("map",16)} Walking map</a>`:""}</div>

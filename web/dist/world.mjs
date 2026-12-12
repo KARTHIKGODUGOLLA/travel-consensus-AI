@@ -1,72 +1,451 @@
+import {BY_ID} from "./catalog.mjs";
 import {dayAt,dateLabel,newId} from "./planner.mjs";
 import {e,icon,dl} from "./ui.mjs";
+import {guidePhotos,initialPlaces,localDestination,located,setupDestination,nearby,search,wikiPlaces,unique,normalize,isFood} from "./discovery.mjs";
+import {addPlace,createJourney,dayCount,journeyText,maxDays,moveStop,nextTime,samePlace,seed,validJourney} from "./itinerary.mjs";
+import {workspace,navigation,schedule,explore,placeRows,stopForm,preferences} from "./trip-views.mjs";
+import {createAtlas} from "./atlas.mjs";
 
 const key="triageable.destination.v1.";
 const draftKey="triageable.destination.draft";
-const blocks=[
-  [["10:00","Explore the city center","city center"],["14:00","Visit a local landmark","landmarks"]],
-  [["10:00","Browse a local market","markets"],["14:00","Spend an afternoon outdoors","parks"]],
-  [["10:00","Discover a museum or gallery","museums"],["14:00","Walk a new neighborhood","walking areas"]],
-  [["10:00","Take a scenic walk","scenic walks"],["14:00","Find a local specialty","local food"]],
-  [["10:00","Visit a favorite spot again","attractions"],["14:00","Pick up something for the road","local shops"]]
-];
-function valid(t) {
-  return t && typeof t.id==="string" && typeof t.destination==="string" && t.destination.trim() &&
-    /^\d{4}-\d{2}-\d{2}$/.test(t.start) && Number.isFinite(Date.parse(t.start)) &&
-    Number.isInteger(t.people) && t.people>=1 && t.people<=6 && Array.isArray(t.days) && t.days.length>0 && t.days.length<=5 &&
-    t.days.every(d=>Array.isArray(d)&&d.every(s=>s&&["id","time","name","query"].every(k=>typeof s[k]==="string")));
+function read(store,key){
+  try{
+    const t=JSON.parse(store.getItem(key));
+    if(!validJourney(t))return null;
+    t.wishlist??=[];
+    t.interests??=[];
+    t.mode??="walk";
+    t.center??=localDestination(t.destination);
+    return t;
+  }catch{return null;}
 }
-export function createJourney(destination,start,days,people) {
-  return {id:newId(),destination:destination.trim(),start,people,days:blocks.slice(0,days).map(pair=>pair.map(([time,name,query])=>({id:newId(),time,name,query})))};
+function group(p){
+  if(isFood(p))return "Food";
+  if(/park|garden|beach|viewpoint|forest|trail/i.test(p.category))return "Outdoors";
+  return "Sights";
 }
-export function journeyText(t) {
-  return [t.destination+" itinerary",t.people+" traveler"+(t.people===1?"":"s"),...t.days.flatMap((stops,i)=>["","Day "+(i+1)+" · "+dayAt(t.start,i),...stops.map(s=>s.time+"  "+s.name)])].join("\n");
+function saved(){
+  try{return Object.keys(localStorage).filter(k=>k.startsWith(key)).map(k=>read(localStorage,k)).filter(Boolean).sort((a,b)=>(b.updated||0)-(a.updated||0));}
+  catch{return [];}
 }
-function mapLink(query,destination){return "https://www.google.com/maps/search/?api=1&query="+encodeURIComponent(query+", "+destination);}
-function read(store,key){try{const value=JSON.parse(store.getItem(key));return valid(value)?value:null;}catch{return null;}}
-export function worldPlanner({go,paint,message,modal}) {
-  let current=null,day=0;
+function rows(items){
+  return items.map(t=>`<div class="saved-item"><div class="saved-symbol">${icon("compass",26)}</div><div><span class="eyebrow">ITINERARY</span><h2>${e(t.destination)}</h2><p>${dateLabel(t.start)} · ${t.days.length} day${t.days.length===1?"":"s"}</p></div><div class="saved-buttons"><button class="secondary" data-w="open" data-id="${e(t.id)}">Open trip</button><button class="icon-btn" data-w="delete" data-id="${e(t.id)}" aria-label="Delete ${e(t.destination)}">${icon("trash",17)}</button></div></div>`).join("");
+}
+function setupDates(form){
+  const {start,end}=form.elements;
+  function sync(){
+    if(!start.value)return;
+    end.min=start.value;
+    end.max=dayAt(start.value,maxDays-1);
+    if(!end.value||end.value<end.min||end.value>end.max)end.value=dayAt(start.value,2);
+  }
+  start.addEventListener("change",sync);
+  sync();
+}
+export function worldPlanner({go,paint,message,modal}){
+  let current,atlas,day=0,tab="day",all=false,query="",category="All",pin=null;
+  let catalog=[],places=[],matches=[],loading=false,searching=false,foodLoading=false;
+  let stopTimer,stopMatches=[];
+  let generation=0,queryId=0,timer,drag;
   try{current=read(sessionStorage,draftKey);}catch{}
-  function saved(){try{return Object.keys(localStorage).filter(k=>k.startsWith(key)).map(k=>read(localStorage,k)).filter(Boolean).reverse();}catch{return [];}}
+
   function persist(force=false){
+    current.updated=Date.now();
     try{sessionStorage.setItem(draftKey,JSON.stringify(current));}catch{}
-    try{if(force||localStorage.getItem(key+current.id))localStorage.setItem(key+current.id,JSON.stringify(current));return true;}catch{message("Browser storage is unavailable. Download your itinerary to keep a copy.");return false;}
+    try{
+      if(force||localStorage.getItem(key+current.id))localStorage.setItem(key+current.id,JSON.stringify(current));
+      return true;
+    }catch{message("Browser storage is unavailable. Download your itinerary to keep a copy.");return false;}
   }
-  function start(form){current=createJourney(form.get("destination"),form.get("start"),Number(form.get("days")),Number(form.get("people")));day=0;persist();go("journey");}
-  function rows(items){return items.map(t=>`<div class="saved-item"><div class="saved-symbol">${icon("compass",26)}</div><div><span class="eyebrow">ITINERARY</span><h2>${e(t.destination)}</h2><p>${e(dayAt(t.start,0))} · ${t.days.length} days</p></div><div class="saved-buttons"><button class="secondary" data-w="open" data-id="${e(t.id)}">Open trip</button><button class="icon-btn" data-w="delete" data-id="${e(t.id)}" aria-label="Delete ${e(t.destination)}">${icon("trash",17)}</button></div></div>`).join("");}
-  const format=date=>dateLabel(date,{weekday:"short",month:"short",day:"numeric"});
+  function open(t){
+    current=t;
+    day=0;tab="day";all=false;query="";category="All";matches=[];
+    persist();
+    go("journey");
+  }
+  function start(form){
+    const f=new FormData(form),input=form.elements.destination;
+    const location=JSON.parse(input.dataset.place||"null")||localDestination(input.value.trim());
+    const days=dayCount(f.get("start"),f.get("end"));
+    if(!(days>=1&&days<=maxDays)){message("Choose a trip of 1 to 30 days.");return;}
+    const t=createJourney(location?.name||input.value.trim(),f.get("start"),days,Number(f.get("people")),location);
+    const guide=initialPlaces(location);
+    if(guide.length)seed(t,guide);
+    else t.suggest=true;
+    open(t);
+  }
+  function fromGuide(trip){
+    const b=trip.brief;
+    const t=createJourney("Boston",b.start,b.days,b.travelers.length,localDestination("Boston"));
+    trip.days.forEach((day,i)=>{
+      for(const stop of day.stops){
+        const [lat,lng]=BY_ID[stop.place]?.coords||[];
+        const time=String(Math.floor(stop.start/60)).padStart(2,"0")+":"+String(stop.start%60).padStart(2,"0");
+        addPlace(t,i,{name:stop.name,lat,lng},time);
+      }
+    });
+    open(t);
+  }
   function view(){
-    if(!current)return "";
-    const t=current,stops=t.days[day],date=dayAt(t.start,day),kept=saved().some(s=>s.id===t.id);
-    return `<div class="shell inner-page journey"><div class="page-intro"><p class="eyebrow">${icon("compass",15)} TRIP ITINERARY</p><h1>${e(t.destination)}</h1><p>${e(format(t.start))}${t.days.length>1?" – "+e(format(dayAt(t.start,t.days.length-1))):""} · ${t.people} traveler${t.people===1?"":"s"}</p></div><div class="world-actions"><button class="primary" data-w="save">${icon("bookmark",16)} ${kept?"Saved in this browser":"Save trip"}</button><button class="secondary" data-w="export">${icon("download",16)} Download itinerary</button></div>
-      <div class="day-tabs" aria-label="Itinerary days">${t.days.map((_,i)=>`<button class="${i===day?"active":""}" ${i===day?'aria-current="true"':""} data-w="day" data-day="${i}">Day ${i+1}</button>`).join("")}</div>
-      <section class="panel world-day"><p class="eyebrow">${e(format(date))}</p><h2>Day ${day+1}</h2><p class="muted">Use the suggested activities as a starting point, or add places you already have in mind.</p>
-      <ul>${stops.map(s=>`<li><time>${e(s.time)}</time><div><strong>${e(s.name)}</strong><a href="${e(mapLink(s.query,t.destination))}" target="_blank" rel="noopener noreferrer">Explore on Maps ↗</a></div><button class="text-btn" data-w="edit" data-id="${e(s.id)}" aria-label="Edit ${e(s.name)}">Edit</button></li>`).join("")}</ul>
-      <button class="secondary" data-w="add">${icon("plus",15)} Add a stop</button></section></div>`;
+    return workspace(current,saved().some(t=>t.id===current.id));
   }
-  document.addEventListener("click",ev=>{
-    const btn=ev.target.closest("[data-w]");if(!btn)return;
-    const act=btn.dataset.w,id=btn.dataset.id;
-    if(act==="open"){const t=saved().find(s=>s.id===id);if(t){current=t;day=0;persist();go("journey");}return;}
-    if(act==="delete"){modal("Delete this saved trip?",`<p>This removes the itinerary from this browser.</p><div class="dialog-actions"><button class="secondary" data-act="close-dialog">Cancel</button><button class="danger" data-w="confirm-delete" data-id="${e(id)}">Delete trip</button></div>`);return;}
-    if(act==="confirm-delete"){try{localStorage.removeItem(key+id);if(current?.id===id){current=null;sessionStorage.removeItem(draftKey);}paint();message("Trip deleted.");}catch{message("Could not delete this trip.");}return;}
-    if(!current)return;
-    if(act==="save"){if(persist(true)){paint();message("Trip saved. Future edits save automatically.");}return;}
-    if(act==="day"){day=Number(btn.dataset.day);paint();return;}
-    if(act==="export"){dl(current.destination.replace(/[^\p{L}\p{N} -]/gu,"").slice(0,70)+" itinerary.txt",journeyText(current),"text/plain;charset=utf-8");return;}
-    const stop=current.days[day].find(s=>s.id===id);
-    if(act==="remove"&&stop){current.days[day]=current.days[day].filter(s=>s.id!==id);persist();paint();return;}
-    if(act==="add"||act==="edit"&&stop){
-      modal(stop?"Edit stop":"Add a stop",`<form id="world-stop" data-id="${e(id||"")}"><label class="field"><span>Place or activity</span><input name="name" required maxlength="160" placeholder="e.g. Nishiki Market" value="${e(stop?.name||"")}"></label><label class="field"><span>Start time</span><input name="time" type="time" required value="${e(stop?.time||"12:00")}"></label><div class="dialog-actions">${stop?`<button type="button" class="text-btn" data-w="remove" data-id="${e(id)}">Remove stop</button>`:""}<button class="primary" type="submit">${stop?"Save changes":"Add stop"}</button></div></form>`);
+  function unmount(){
+    generation++;
+    endDrag();
+    clearTimeout(timer);
+    clearTimeout(stopTimer);
+    queryId++;
+    atlas?.destroy();
+    atlas=null;
+    loading=searching=foodLoading=false;
+  }
+  function mount(route){
+    if(route==="home"){
+      setupDestination(document.getElementById("destination"));
+      setupDates(document.getElementById("quick-form"));
+      return;
     }
+    if(route!=="journey")return;
+    day=Math.min(day,current.days.length-1);
+    const area=document.querySelector("#trip-map");
+    if(window.L){
+      atlas=createAtlas(area,position=>{
+        if(!current.center){
+          current.center=position;
+          catalog=[];
+          persist();
+          refresh();
+          loadPlaces();
+        }
+        showStop(day,null,position);
+      });
+    }else area.textContent="Map unavailable. Open a stop in Google Maps for directions.";
+    catalog=initialPlaces(current.center);
+    refresh();
+    loadPlaces();
+  }
+  async function loadPlaces(){
+    const id=generation,t=current;
+    loading=true;
+    if(!located(t.center)){
+      refresh();
+      try{
+        const found=await search(t.destination);
+        if(id!==generation)return;
+        t.center=found[0];
+      }catch{}
+      if(id!==generation)return;
+      if(!located(t.center)){
+        loading=false;refresh();return;
+      }
+      catalog=initialPlaces(t.center);
+      persist();
+    }
+    const fill=()=>{
+      if(!t.suggest||t.days.some(d=>d.length))return;
+      if(!catalog.length)return;
+      seed(t,catalog);
+      delete t.suggest;
+      persist();
+    };
+    fill();
+    refresh();
+    const discoveries=[wikiPlaces(t.center)];
+    if(!catalog.length)discoveries.push(nearby(t.center));
+    else discoveries.push(guidePhotos(catalog));
+    await Promise.allSettled(discoveries.map(async promise=>{
+      const items=await promise;
+      if(id!==generation)return;
+      for(const item of items){
+        if(!item.image)continue;
+        const existing=catalog.find(p=>samePlace(p,item));
+        if(existing){existing.image=item.image;existing.file=item.file;}
+      }
+      catalog=unique([...catalog,...items]);
+      fill();
+      if(tab!=="day")updatePlaces();
+      else if(!drag&&!document.querySelector("dialog").open&&!document.querySelector(".schedule-stop"))refresh();
+    }));
+    if(id!==generation)return;
+    loading=false;
+    if(tab!=="day")updatePlaces();
+    else if(!drag&&!document.querySelector(".schedule-stop"))refresh();
+  }
+  async function loadFood(){
+    if(!located(current.center)||foodLoading)return;
+    const id=generation;
+    foodLoading=true;
+    updatePlaces();
+    const lookups=[nearby(current.center,true),search("restaurant",current.center)];
+    await Promise.allSettled(lookups.map(async lookup=>{
+      const results=await lookup;
+      if(id!==generation)return;
+      catalog=unique([...catalog,...results.filter(isFood)]);
+      updatePlaces();
+    }));
+    if(id===generation){foodLoading=false;updatePlaces();}
+  }
+  function updateMap(){
+    const itinerary=tab==="day";
+    atlas?.update(current,day,all,itinerary?null:places);
+    document.querySelector(".map-range").hidden=!itinerary;
+    document.querySelectorAll("[data-all]").forEach(b=>b.setAttribute("aria-pressed",String(Boolean(Number(b.dataset.all))===all)));
+    document.querySelector(".map-caption").textContent=itinerary?
+      "Lines connect stops in order. Travel times are estimates based on distance.":"Select a numbered pin to add a place to your day.";
+  }
+  function refresh(){
+    const side=document.querySelector(".trip-sidebar");
+    if(!side)return;
+    const left=side.scrollLeft,top=side.scrollTop;
+    side.innerHTML=navigation(current,day,tab);
+    side.scrollLeft=left;side.scrollTop=top;
+    const editor=document.querySelector(".trip-editor");
+    editor.innerHTML=tab==="day"?schedule(current,day,loading):explore(current,day,tab,category,query);
+    if(tab==="day")updateMap();
+    else updatePlaces();
+  }
+  function updatePlaces(){
+    const container=document.querySelector(".places");
+    if(!container)return;
+    const t=current;
+    if(tab==="wishlist")places=t.wishlist.slice();
+    else{
+      const q=normalize(query);
+      const filtered=catalog.filter(p=>normalize(p.name+" "+p.category).includes(q));
+      places=unique([...filtered,...matches]).filter(p=>category==="All"||group(p)===category);
+      const priority=p=>Number(t.interests.includes(group(p)));
+      places.sort((a,b)=>priority(b)-priority(a));
+      places=places.slice(0,30);
+    }
+    container.innerHTML=placeRows(t,day,tab,places,tab!=="wishlist"&&(loading||searching||foodLoading));
+    updateMap();
+  }
+  function findPlaces(text,immediate=false){
+    query=text.trim();
+    const id=++queryId;
+    clearTimeout(timer);
+    matches=[];
+    searching=query.length>=2&&located(current.center);
+    updatePlaces();
+    if(!searching)return;
+    timer=setTimeout(async()=>{
+      try{
+        const found=await search(query,current.center);
+        if(id!==queryId)return;
+        matches=found;
+      }catch{}
+      if(id===queryId){searching=false;updatePlaces();}
+    },immediate?0:480);
+  }
+  function matchStop(input){
+    const results=input.form.querySelector(".stop-matches");
+    if(!results)return;
+    clearTimeout(stopTimer);
+    pin=null;
+    const value=input.value.trim(),q=normalize(value);
+    results.replaceChildren();
+    if(q.length<2)return;
+    const local=catalog.filter(p=>normalize(p.name).includes(q));
+    function show(items){
+      stopMatches=unique(items).slice(0,4);
+      results.innerHTML=stopMatches.map((p,i)=>`<button type="button" data-w="match" data-index="${i}">${icon("pin",16)} <span>${e(p.name)}<small>${e(p.region||p.category)}</small></span></button>`).join("");
+    }
+    show(local);
+    if(!located(current.center))return;
+    stopTimer=setTimeout(async()=>{
+      try{
+        const hits=await search(value,current.center);
+        if(input.isConnected&&input.value.trim()===value&&!pin)show([...local,...hits]);
+      }catch{}
+    },460);
+  }
+  function showStop(target,stop,position=null){
+    pin=position;
+    modal(stop?"Edit stop":"Add a stop",stopForm(current,target,stop,stop?.time||nextTime(current.days[target]),pin));
+  }
+  function changed(note){
+    delete current.suggest;
+    const ok=persist();
+    document.querySelector("#dialog").close();
+    refresh();
+    if(ok&&note)message(note);
+  }
+  function editStop(form){
+    const f=new FormData(form),name=f.get("name").trim(),from=Number(form.dataset.day);
+    if(!name){form.elements.name.focus();return;}
+    const source=current.days[from],old=source.find(s=>s.id===form.dataset.id);
+    day=Number(f.get("day"));
+    const stop={...old,id:old?.id||newId(),name,time:f.get("time"),notes:f.get("notes").trim()};
+    if(pin||!old||name!==old.name){
+      stop.query=name;
+      const match=catalog.find(p=>normalize(p.name)===normalize(name));
+      const point=pin||match;
+      stop.lat=point?.lat;stop.lng=point?.lng;
+    }
+    if(old)source.splice(source.indexOf(old),1);
+    current.days[day].push(stop);
+    current.days[day].sort((a,b)=>a.time.localeCompare(b.time));
+    tab="day";all=false;
+    changed(old?"Stop updated.":"Stop added.");
+  }
+  function editDetails(form){
+    const f=new FormData(form),n=dayCount(f.get("start"),f.get("end"));
+    const error=document.querySelector("#detail-error");
+    if(!(n>=1&&n<=maxDays)){error.textContent="Choose a trip of 1 to 30 days.";return;}
+    if(current.days.slice(n).some(d=>d.length)){error.textContent="Move the stops on later days before shortening this trip.";return;}
+    current.days=Array.from({length:n},(_,i)=>current.days[i]||[]);
+    Object.assign(current,{start:f.get("start"),people:Number(f.get("people")),budget:f.get("budget"),interests:f.getAll("interests")});
+    day=Math.min(day,n-1);
+    persist();paint();
+    if(current.interests.includes("Food"))loadFood();
+  }
+  function toggleWish(p){
+    const index=current.wishlist.findIndex(s=>samePlace(p,s));
+    if(index===-1)current.wishlist.push(p);
+    else current.wishlist.splice(index,1);
+    changed(index===-1?"Saved to wishlist.":"Removed from wishlist.");
+  }
+  function move(from,id,to,index){
+    if(!moveStop(current,from,id,to,index))return;
+    day=to;tab="day";all=false;
+    changed("Schedule updated.");
+  }
+  function endDrag(){
+    document.querySelectorAll(".drop-target,.dragging").forEach(el=>el.classList.remove("drop-target","dragging"));
+    drag=null;
+  }
+  function dropTarget(ev){
+    return document.elementFromPoint(ev.clientX,ev.clientY)?.closest("[data-drop-day],[data-stop]");
+  }
+  document.addEventListener("pointerdown",ev=>{
+    const row=ev.target.closest("[data-stop]");
+    if(!row||ev.button!==0||ev.target.closest("button,a")||!ev.isPrimary)return;
+    if(ev.pointerType==="touch"&&!ev.target.closest(".grip"))return;
+    row.setPointerCapture(ev.pointerId);
+    drag={id:row.dataset.stop,from:day,row,pointer:ev.pointerId,x:ev.clientX,y:ev.clientY};
+  });
+  document.addEventListener("pointermove",ev=>{
+    if(!drag||ev.pointerId!==drag.pointer)return;
+    if(Math.hypot(drag.x-ev.clientX,drag.y-ev.clientY)<5)return;
+    drag.row.classList.add("dragging");
+    document.querySelector(".drop-target")?.classList.remove("drop-target");
+    const target=dropTarget(ev);
+    if(target&&target!==drag.row)target.classList.add("drop-target");
+  });
+  document.addEventListener("pointerup",ev=>{
+    if(!drag||ev.pointerId!==drag.pointer)return;
+    const target=dropTarget(ev),{from,id}=drag;
+    endDrag();
+    if(!target)return;
+    const to=target.dataset.dropDay;
+    if(to!==undefined){
+      if(Number(to)!==from)move(from,id,Number(to));
+    }else move(from,id,day,Number(target.dataset.position));
+  });
+  document.addEventListener("pointercancel",endDrag);
+  window.addEventListener("blur",endDrag);
+  document.addEventListener("error",ev=>{
+    if(ev.target.matches?.(".place-photo img"))ev.target.parentElement.hidden=true;
+  },true);
+  document.addEventListener("input",ev=>{
+    if(ev.target.matches("#world-stop input[name=name]"))matchStop(ev.target);
+    if(ev.target.matches("#find-place input"))findPlaces(ev.target.value);
+  });
+  document.addEventListener("change",ev=>{
+    if(ev.target.id==="travel-mode"){current.mode=ev.target.value;changed();}
+    if(ev.target.id==="target-day"){day=Number(ev.target.value);refresh();}
   });
   document.addEventListener("submit",ev=>{
-    if(ev.target.id!=="world-stop")return;
-    ev.preventDefault();const form=ev.target, fields=new FormData(form),name=String(fields.get("name")).trim();if(!name){form.elements.name.focus();return;}
-    const stops=current.days[day],stop=stops.find(s=>s.id===form.dataset.id);
-    const query=stop?.name===name?stop.query:name;
-    if(stop)Object.assign(stop,{name,query,time:fields.get("time")});else stops.push({id:newId(),name,query,time:fields.get("time")});
-    stops.sort((a,b)=>a.time.localeCompare(b.time));persist();paint();message(stop?"Stop updated.":"Stop added.");
+    const form=ev.target;
+    if(!["world-stop","trip-details","find-place"].includes(form.id))return;
+    ev.preventDefault();
+    if(form.id==="world-stop")editStop(form);
+    if(form.id==="trip-details")editDetails(form);
+    if(form.id==="find-place")findPlaces(form.querySelector("input").value,true);
   });
-  return {start,view,saved,rows,get current(){return current;}};
+  document.addEventListener("click",ev=>{
+    const btn=ev.target.closest("[data-w]");
+    if(!btn||btn.disabled)return;
+    const {w:action,id,index}=btn.dataset;
+    if(action==="open"){
+      const t=saved().find(s=>s.id===id);
+      if(t)open(t);
+      return;
+    }
+    if(action==="delete"){
+      modal("Delete this saved trip?",`<p>This removes the itinerary from this browser.</p><div class="dialog-actions"><button class="secondary" data-act="close-dialog">Cancel</button><button class="danger" data-w="confirm-delete" data-id="${e(id)}">Delete trip</button></div>`);
+      return;
+    }
+    if(action==="confirm-delete"){
+      try{
+        localStorage.removeItem(key+id);
+        if(current?.id===id){current=null;sessionStorage.removeItem(draftKey);}
+        paint();message("Trip deleted.");
+      }catch{message("Could not delete this trip.");}
+      return;
+    }
+    if(!current)return;
+    const p=places[Number(index)];
+    switch(action){
+      case "save":
+        if(persist(true)){paint();message("Saved in this browser. Future edits save automatically.");}
+        break;
+      case "details":modal("Trip details",preferences(current));break;
+      case "export":
+        dl(current.destination.replace(/[^\p{L}\p{N} -]/gu,"").slice(0,70)+" itinerary.txt",journeyText(current),"text/plain;charset=utf-8");
+        break;
+      case "day":day=Number(btn.dataset.day);tab="day";all=false;refresh();break;
+      case "tab":
+        tab=btn.dataset.tab;refresh();
+        if(tab==="explore"&&(category==="Food"||current.interests.includes("Food")))loadFood();
+        break;
+      case "category":
+        category=btn.dataset.category;
+        refresh();
+        if(category==="Food")loadFood();
+        break;
+      case "pick":
+        if(!p||current.days[day].some(s=>samePlace(s,p)))break;
+        addPlace(current,day,p);
+        changed(`Added to day ${day+1}.`);
+        break;
+      case "wish":if(p)toggleWish(p);break;
+      case "fit":atlas?.fit();break;
+      case "range":all=Boolean(Number(btn.dataset.all));updateMap();break;
+      case "pin":atlas?.togglePin();break;
+      case "focus":{
+        const place=p||current.days[day].find(s=>s.id===id);
+        if(located(place)){
+          atlas?.focus(place);
+          if(window.innerWidth<=850)document.querySelector(".atlas").scrollIntoView({block:"center"});
+        }
+        break;
+      }
+      case "match":{
+        const form=document.querySelector("#world-stop");
+        pin=stopMatches[Number(index)];
+        form.elements.name.value=pin.name;
+        form.querySelector(".stop-matches").textContent="Pinned on the map";
+        break;
+      }
+      case "add":showStop(day,null);break;
+      case "edit":{
+        const target=Number(btn.dataset.day??day);
+        const s=current.days[target].find(s=>s.id===id);
+        if(s)showStop(target,s);
+        break;
+      }
+      case "remove":
+      case "earlier":
+      case "later":{
+        const form=document.querySelector("#world-stop"),from=Number(form.dataset.day);
+        const list=current.days[from],idx=list.findIndex(s=>s.id===form.dataset.id);
+        if(idx<0)return;
+        if(action==="remove"){list.splice(idx,1);changed("Stop removed.");}
+        else move(from,form.dataset.id,from,idx+(action==="earlier"?-1:1));
+        break;
+      }
+    }
+  });
+  return {start,fromGuide,view,saved,rows,mount,unmount,get current(){return current;}};
 }
