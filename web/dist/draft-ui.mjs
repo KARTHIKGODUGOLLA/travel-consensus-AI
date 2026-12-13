@@ -18,7 +18,8 @@ export function draftSummary(t,day){
   extra.push("Suggestions favor places close to your route or destination, with time for each visit. Regular hours may change. Confirm details before leaving.");
   const warnings=[];
   if(plan.unlocated)warnings.push("Select both places from the search suggestions to improve this plan.");
-  else if(plan.unknownRoute)warnings.push("We couldn’t confirm a continuous route. Check directions or change travel mode before planning breaks.");\n  else if(plan.partial)warnings.push("This is a partial journey. Add travel days to cover the remaining distance.");
+  else if(plan.unknownRoute)warnings.push("We couldn’t confirm a continuous route. Check directions or change travel mode before planning breaks.");
+  else if(plan.partial)warnings.push("This is a partial journey. Add travel days to cover the remaining distance.");
   if(plan.access)warnings.push("New suggestions require listed wheelchair access. Confirm entrances and facilities directly.");
   if(plan.allergy)warnings.push("Meal venues were left out because dietary safety needs confirmation.");
   else if(plan.food)warnings.push("New food suggestions require listed diet options. Confirm menus directly.");

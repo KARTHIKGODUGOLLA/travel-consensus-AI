@@ -121,3 +121,12 @@ test("an unverified long connection does not invent rest stops, including late d
   assert.ok(result.plan.unknownRoute);
   assert.equal(result.days.flat().length,1);
 });
+
+test("the workspace loads the complete draft interface",async()=>{
+  const {worldPlanner}=await import("../dist/world.mjs");
+  const {schedule}=await import("../dist/trip-views.mjs");
+  assert.equal(typeof worldPlanner,"function");
+  const t=trip();
+  Object.assign(t,draft(t));
+  assert.match(schedule(t,0,false),/How we picked these stops/);
+});
