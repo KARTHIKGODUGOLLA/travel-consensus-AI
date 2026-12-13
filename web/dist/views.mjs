@@ -1,31 +1,24 @@
+import {routeFields} from "./route-form.mjs";
 import {AREAS,BY_ID,PLACES,THEMES,INTERESTS,hours} from "./catalog.mjs";
-import {PACES,MODES,allStops,clock,dayAt,dateLabel,dateRange,directions,dollars,groupFit,issues,sorted,total,transfer,coords} from "./planner.mjs";
+import {PACES,MODES,allStops,clock,dateLabel,dateRange,directions,dollars,groupFit,issues,sorted,total,transfer,coords} from "./planner.mjs";
 import {e,icon,select,options,attr} from "./ui.mjs";
 
 const areaNames=Object.fromEntries(Object.entries(AREAS).map(([k,v])=>[k,v.name]));
 const dayChoices={1:"1 day",2:"2 days",3:"3 days",4:"4 days",5:"5 days"};
-const personChoices={1:"1 traveler",2:"2 travelers",3:"3 travelers",4:"4 travelers",5:"5 travelers",6:"6 travelers"};
 const plural=(n,s)=>n+" "+s+(n===1?"":"s");
 const simpleDay=(iso)=>dateLabel(iso,{weekday:"short",month:"short",day:"numeric"});
-function homeSelect(name,label,values,value,symbol) {
-  return `<label class="trip-field"><span class="trip-label">${icon(symbol,16)} ${label}</span><span class="home-value select-wrap"><select name="${name}">${options(values,value)}</select>${icon("down",14)}</span></label>`;
-}
 export function home(b) {
   return `<div class="shell home">
     <section class="hero" aria-labelledby="page-title">
       <img class="hero-art" src="./assets/new-england-road.webp" alt="" fetchpriority="high" width="1536" height="1024">
       <div class="hero-veil"></div>
-      <div class="hero-copy"><p class="eyebrow">${icon("compass",16)} GROUP TRAVEL PLANNER</p>
-        <h1 id="page-title">Your trip,<br><em>day by day.</em></h1>
-        <p>Find places you’ll love and see each day’s plans on the map.</p>
+      <div class="hero-copy"><p class="eyebrow">${icon("compass",16)} TRIP PLANNER</p>
+        <h1 id="page-title">Your route,<br><em>your pace.</em></h1>
+        <p>Start with two places. Plan the stops in between.</p>
       </div>
     </section>
-    <form id="quick-form" class="quick-form" aria-label="Start a trip">
-      <div class="trip-field destination-field"><label class="trip-label" for="destination">${icon("pin",16)} Destination</label><input id="destination" class="home-value destination-input" role="combobox" aria-autocomplete="list" aria-controls="destinations" aria-expanded="false" name="destination" placeholder="Where to?" required maxlength="160" autocomplete="off"><div id="destinations" class="destinations" role="listbox" aria-label="Destination suggestions" hidden></div></div>
-      <label class="trip-field"><span class="trip-label">${icon("calendar",16)} Start date</span><input class="home-value" name="start" type="date" required value="${e(b.start)}"></label>
-      <label class="trip-field"><span class="trip-label">${icon("calendar",16)} End date</span><input class="home-value" name="end" type="date" required value="${dayAt(b.start,b.days-1)}"></label>
-      ${homeSelect("people","Travelers",personChoices,b.travelers.length,"group")}
-      <button class="primary hero-button" type="submit">Plan my trip</button>
+    <form id="quick-form" class="route-form" aria-label="Plan a route">
+      ${routeFields({start:b.start})}
     </form>
     <section class="collections" aria-labelledby="collections-title"><div class="section-head"><div>
       <h2 id="collections-title">Boston city guides</h2><p>Open a ready-made itinerary and make it yours.</p></div></div>

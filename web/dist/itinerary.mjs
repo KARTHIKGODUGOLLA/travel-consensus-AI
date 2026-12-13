@@ -1,15 +1,22 @@
 import {dayAt,newId} from "./planner.mjs";
 import {distance,located,normalize} from "./discovery.mjs";
 
+export const transportModes={
+  car:"Own car",rental:"Rental car",flight:"Flight",train:"Train",bus:"Bus",transit:"Public transit",
+  taxi:"Taxi or rideshare",motorcycle:"Motorcycle",bike:"Bicycle",walk:"Walking",ferry:"Ferry",
+  mixed:"Multiple modes",other:"Other"
+};
+
 export const maxDays=30;
 export function dayCount(start,end){
+  if(!end)return 1;
   return Math.round((Date.parse(end)-Date.parse(start))/86400000)+1;
 }
 export function validJourney(t){
   const validStop=s=>s&&["id","name","time"].every(k=>typeof s[k]==="string")&&/^([01]\d|2[0-3]):[0-5]\d$/.test(s.time);
   return Boolean(t&&typeof t.id==="string"&&typeof t.destination==="string"&&t.destination.trim()&&
     /^\d{4}-\d{2}-\d{2}$/.test(t.start)&&Number.isFinite(Date.parse(t.start))&&
-    Number.isInteger(t.people)&&t.people>=1&&t.people<=6&&Array.isArray(t.days)&&t.days.length>0&&t.days.length<=maxDays&&
+    Number.isInteger(t.people)&&t.people>=1&&t.people<=30&&Array.isArray(t.days)&&t.days.length>0&&t.days.length<=maxDays&&
     t.days.every(d=>Array.isArray(d)&&d.every(validStop))&&(!t.wishlist||Array.isArray(t.wishlist)));
 }
 export function createJourney(destination,start,days,people,center){
@@ -54,6 +61,9 @@ export function moveStop(t,from,id,to,position){
   target.forEach((s,i)=>{s.time=times[i];});
   return true;
 }
+export function supportsEstimates(t){
+  return !t.transport||["car","rental","taxi","walk"].includes(t.transport);
+}
 export function leg(a,b,mode){
   if(!located(a)||!located(b))return null;
   const km=distance(a,b)*1.25;
@@ -62,20 +72,37 @@ export function leg(a,b,mode){
   return `${km.toFixed(1)} km · ${duration} ${mode==="drive"?"drive":"walk"} est.`;
 }
 export function mapLink(p,t){
-  const query=located(p)?`${p.lat},${p.lng}`:`${p.query||p.name}, ${t.destination}`;
+  const query=located(p)?`${p.lat},${p.lng}`:t.origin?(p.query||p.name):`${p.query||p.name}, ${t.destination}`;
   return "https://www.google.com/maps/search/?api=1&query="+encodeURIComponent(query);
 }
 export function directions(a,b,mode){
   const params=new URLSearchParams({api:1,origin:`${a.lat},${a.lng}`,destination:`${b.lat},${b.lng}`,travelmode:mode==="drive"?"driving":"walking"});
   return "https://www.google.com/maps/dir/?"+params;
 }
+export function routeTitle(t){
+  if(!t.origin)return t.destination;
+  if(t.origin===t.destination)return (t.originLabel||t.origin)+" to "+(t.destinationLabel||t.destination);
+  return t.origin+" to "+t.destination;
+}
+export function routeLink(t){
+  const mode=({car:"driving",rental:"driving",taxi:"driving",bike:"bicycling",walk:"walking",train:"transit",bus:"transit",transit:"transit"})[t.transport];
+  if(!mode)return "";
+  const point=(p,name)=>located(p)?[p.lat,p.lng].join(","):name;
+  const params=new URLSearchParams({api:1,origin:point(t.fromPoint,t.originLabel),destination:point(t.center,t.destinationLabel),travelmode:mode});
+  return "https://www.google.com/maps/dir/?"+params;
+}
 export function journeyText(t){
-  const lines=[t.destination+" itinerary",`${t.people} traveler${t.people===1?"":"s"}`];
+  const lines=[routeTitle(t)+" itinerary",`${t.people} traveler${t.people===1?"":"s"}`];
+  if(t.origin){
+    lines.push("From "+t.originLabel,"To "+t.destinationLabel,"Travel by "+transportModes[t.transport]);
+    lines.push("Start "+t.start,t.openEnded?"End date open":"End "+dayAt(t.start,t.days.length-1));
+    if(routeLink(t))lines.push(routeLink(t));
+  }
   if(t.budget)lines.push("Trip budget: USD "+t.budget);
   t.days.forEach((stops,i)=>{
     lines.push("",`Day ${i+1} · ${dayAt(t.start,i)}`);
     stops.forEach((s,j)=>{
-      if(j&&leg(stops[j-1],s,t.mode))lines.push("  "+leg(stops[j-1],s,t.mode));
+      if(j&&supportsEstimates(t)&&leg(stops[j-1],s,t.mode))lines.push("  "+leg(stops[j-1],s,t.mode));
       lines.push(`${s.time}  ${s.name}`,mapLink(s,t));
       if(s.notes)lines.push(s.notes);
     });

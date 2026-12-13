@@ -47,7 +47,30 @@ export function createAtlas(element,onPin){
     bounds=[];
     center=trip.center;
     overview=all;
-    if(places){
+    if(trip.origin&&!places){
+      const line=[];
+      if(overview||day===0){
+        marker(trip.fromPoint,"A","#233d32","<span>Starting point</span>");
+        line.push(trip.fromPoint);
+      }
+      trip.days.forEach((stops,i)=>{
+        if(!overview&&i!==day)return;
+        stops.forEach((stop,j)=>{
+          marker(stop,j+1,dayColor(i),`<span>Day ${i+1} · ${e(stop.time)}</span><button data-w="edit" data-id="${e(stop.id)}" data-day="${i}">Edit stop</button>`);
+          line.push(stop);
+        });
+      });
+      if(overview||day===trip.days.length-1){
+        marker(trip.center,"B","#a15930","<span>Destination</span>");
+        line.push(trip.center);
+      }
+      for(let i=1;i<line.length;i++){
+        const a=line[i-1],b=line[i];
+        if(located(a)&&located(b)){
+          L.polyline([[a.lat,a.lng],[b.lat,b.lng]],{color:"#245941",weight:3,opacity:.85,dashArray:trip.transport==="flight"?"3 9":"7 6",interactive:false}).addTo(points);
+        }
+      }
+    }else if(places){
       places.forEach((p,i)=>marker(p,i+1,"#265d46",`<button data-w="pick" data-index="${i}">Add to day ${day+1}</button>`));
     }else{
       trip.days.forEach((stops,i)=>{

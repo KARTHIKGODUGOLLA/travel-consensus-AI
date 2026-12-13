@@ -1,8 +1,9 @@
+import {setupRouteForm,readRoute} from "./route-form.mjs";
 import {BY_ID} from "./catalog.mjs";
-import {dayAt,dateLabel,newId} from "./planner.mjs";
+import {dateLabel,newId} from "./planner.mjs";
 import {e,icon,dl} from "./ui.mjs";
-import {guidePhotos,initialPlaces,localDestination,located,setupDestination,nearby,search,wikiPlaces,unique,normalize,isFood} from "./discovery.mjs";
-import {addPlace,createJourney,dayCount,journeyText,maxDays,moveStop,nextTime,samePlace,seed,validJourney} from "./itinerary.mjs";
+import {guidePhotos,initialPlaces,localDestination,located,nearby,search,wikiPlaces,unique,normalize,isFood} from "./discovery.mjs";
+import {addPlace,createJourney,dayCount,journeyText,maxDays,moveStop,nextTime,routeTitle,samePlace,seed,validJourney} from "./itinerary.mjs";
 import {workspace,navigation,schedule,explore,placeRows,stopForm,preferences} from "./trip-views.mjs";
 import {createAtlas} from "./atlas.mjs";
 
@@ -29,20 +30,10 @@ function saved(){
   catch{return [];}
 }
 function rows(items){
-  return items.map(t=>`<div class="saved-item"><div class="saved-symbol">${icon("compass",26)}</div><div><span class="eyebrow">ITINERARY</span><h2>${e(t.destination)}</h2><p>${dateLabel(t.start)} · ${t.days.length} day${t.days.length===1?"":"s"}</p></div><div class="saved-buttons"><button class="secondary" data-w="open" data-id="${e(t.id)}">Open trip</button><button class="icon-btn" data-w="delete" data-id="${e(t.id)}" aria-label="Delete ${e(t.destination)}">${icon("trash",17)}</button></div></div>`).join("");
-}
-function setupDates(form){
-  const {start,end}=form.elements;
-  function sync(){
-    if(!start.value)return;
-    end.min=start.value;
-    end.max=dayAt(start.value,maxDays-1);
-    if(!end.value||end.value<end.min||end.value>end.max)end.value=dayAt(start.value,2);
-  }
-  start.addEventListener("change",sync);
-  sync();
+  return items.map(t=>`<div class="saved-item"><div class="saved-symbol">${icon("compass",26)}</div><div><span class="eyebrow">ITINERARY</span><h2>${e(routeTitle(t))}</h2><p>${dateLabel(t.start)} · ${t.openEnded?"End date open":t.days.length+(t.days.length===1?" day":" days")}</p></div><div class="saved-buttons"><button class="secondary" data-w="open" data-id="${e(t.id)}">Open trip</button><button class="icon-btn" data-w="delete" data-id="${e(t.id)}" aria-label="Delete ${e(t.destination)}">${icon("trash",17)}</button></div></div>`).join("");
 }
 export function worldPlanner({go,paint,message,modal}){
+  let cleanupForm;
   let current,atlas,day=0,tab="day",all=false,query="",category="All",pin=null;
   let catalog=[],places=[],matches=[],loading=false,searching=false,foodLoading=false;
   let stopTimer,stopMatches=[];
@@ -59,19 +50,18 @@ export function worldPlanner({go,paint,message,modal}){
   }
   function open(t){
     current=t;
-    day=0;tab="day";all=false;query="";category="All";matches=[];
+    day=0;tab="day";all=Boolean(t.origin);query="";category="All";matches=[];
     persist();
     go("journey");
   }
   function start(form){
-    const f=new FormData(form),input=form.elements.destination;
-    const location=JSON.parse(input.dataset.place||"null")||localDestination(input.value.trim());
+    const f=new FormData(form);
+    const route=readRoute(form);
     const days=dayCount(f.get("start"),f.get("end"));
     if(!(days>=1&&days<=maxDays)){message("Choose a trip of 1 to 30 days.");return;}
-    const t=createJourney(location?.name||input.value.trim(),f.get("start"),days,Number(f.get("people")),location);
-    const guide=initialPlaces(location);
-    if(guide.length)seed(t,guide);
-    else t.suggest=true;
+    const t=createJourney(route.destination,f.get("start"),days,Number(f.get("people")),route.center);
+    Object.assign(t,route);
+    t.mode=["car","rental","taxi","motorcycle"].includes(route.transport)?"drive":"walk";
     open(t);
   }
   function fromGuide(trip){
@@ -91,6 +81,8 @@ export function worldPlanner({go,paint,message,modal}){
   }
   function unmount(){
     generation++;
+    cleanupForm?.();
+    cleanupForm=null;
     endDrag();
     clearTimeout(timer);
     clearTimeout(stopTimer);
@@ -101,8 +93,7 @@ export function worldPlanner({go,paint,message,modal}){
   }
   function mount(route){
     if(route==="home"){
-      setupDestination(document.getElementById("destination"));
-      setupDates(document.getElementById("quick-form"));
+      cleanupForm=setupRouteForm(document.getElementById("quick-form"));
       return;
     }
     if(route!=="journey")return;
@@ -127,19 +118,20 @@ export function worldPlanner({go,paint,message,modal}){
   async function loadPlaces(){
     const id=generation,t=current;
     loading=true;
-    if(!located(t.center)){
+    if(!located(t.center)||(t.origin&&!located(t.fromPoint))){
       refresh();
-      try{
-        const found=await search(t.destination);
-        if(id!==generation)return;
-        t.center=found[0];
-      }catch{}
+      const find=async(field,name)=>{
+        if(!name||located(t[field]))return;
+        const found=await search(name);
+        if(id===generation&&!located(t[field])&&found[0])t[field]=found[0];
+      };
+      await Promise.allSettled([find("fromPoint",t.originLabel),find("center",t.destinationLabel||t.destination)]);
       if(id!==generation)return;
+      persist();
       if(!located(t.center)){
         loading=false;refresh();return;
       }
       catalog=initialPlaces(t.center);
-      persist();
     }
     const fill=()=>{
       if(!t.suggest||t.days.some(d=>d.length))return;
@@ -190,8 +182,15 @@ export function worldPlanner({go,paint,message,modal}){
     atlas?.update(current,day,all,itinerary?null:places);
     document.querySelector(".map-range").hidden=!itinerary;
     document.querySelectorAll("[data-all]").forEach(b=>b.setAttribute("aria-pressed",String(Boolean(Number(b.dataset.all))===all)));
-    document.querySelector(".map-caption").textContent=itinerary?
-      "Lines connect stops in order. Travel times are estimates based on distance.":"Select a numbered pin to add a place to your day.";
+    let caption="Select a numbered pin to add a place to your day.";
+    if(itinerary){
+      caption="Lines connect stops in order. Travel times are estimates based on distance.";
+      if(current.origin){
+        caption="Route preview · Lines show the order of your stops.";
+        if(!loading&&(!located(current.fromPoint)||!located(current.center)))caption="Some places couldn’t be mapped. Edit trip details to select a search result.";
+      }
+    }
+    document.querySelector(".map-caption").textContent=caption;
   }
   function refresh(){
     const side=document.querySelector(".trip-sidebar");
@@ -225,12 +224,12 @@ export function worldPlanner({go,paint,message,modal}){
     const id=++queryId;
     clearTimeout(timer);
     matches=[];
-    searching=query.length>=2&&located(current.center);
+    searching=query.length>=2&&(located(current.center)||Boolean(current.origin));
     updatePlaces();
     if(!searching)return;
     timer=setTimeout(async()=>{
       try{
-        const found=await search(query,current.center);
+        const found=await search(query,current.center,!current.origin);
         if(id!==queryId)return;
         matches=found;
       }catch{}
@@ -251,10 +250,10 @@ export function worldPlanner({go,paint,message,modal}){
       results.innerHTML=stopMatches.map((p,i)=>`<button type="button" data-w="match" data-index="${i}">${icon("pin",16)} <span>${e(p.name)}<small>${e(p.region||p.category)}</small></span></button>`).join("");
     }
     show(local);
-    if(!located(current.center))return;
+    if(!located(current.center)&&!current.origin)return;
     stopTimer=setTimeout(async()=>{
       try{
-        const hits=await search(value,current.center);
+        const hits=await search(value,current.center,!current.origin);
         if(input.isConnected&&input.value.trim()===value&&!pin)show([...local,...hits]);
       }catch{}
     },460);
@@ -289,11 +288,18 @@ export function worldPlanner({go,paint,message,modal}){
     changed(old?"Stop updated.":"Stop added.");
   }
   function editDetails(form){
-    const f=new FormData(form),n=dayCount(f.get("start"),f.get("end"));
+    const f=new FormData(form);
+    const n=f.get("end")?dayCount(f.get("start"),f.get("end")):Math.max(1,current.days.findLastIndex(d=>d.length)+1);
     const error=document.querySelector("#detail-error");
     if(!(n>=1&&n<=maxDays)){error.textContent="Choose a trip of 1 to 30 days.";return;}
     if(current.days.slice(n).some(d=>d.length)){error.textContent="Move the stops on later days before shortening this trip.";return;}
     current.days=Array.from({length:n},(_,i)=>current.days[i]||[]);
+    if(current.origin){
+      const route=readRoute(form);
+      Object.assign(current,route);
+      current.mode=["car","rental","taxi","motorcycle"].includes(route.transport)?"drive":"walk";
+      query="";matches=[];category="All";tab="day";all=true;
+    }
     Object.assign(current,{start:f.get("start"),people:Number(f.get("people")),budget:f.get("budget"),interests:f.getAll("interests")});
     day=Math.min(day,n-1);
     persist();paint();
@@ -390,7 +396,15 @@ export function worldPlanner({go,paint,message,modal}){
       case "save":
         if(persist(true)){paint();message("Saved in this browser. Future edits save automatically.");}
         break;
-      case "details":modal("Trip details",preferences(current));break;
+      case "details":{
+        modal("Trip details",preferences(current));
+        if(current.origin){
+          const form=document.getElementById("trip-details");
+          const cleanup=setupRouteForm(form,current);
+          form.closest("#dialog").addEventListener("close",cleanup,{once:true});
+        }
+        break;
+      }
       case "export":
         dl(current.destination.replace(/[^\p{L}\p{N} -]/gu,"").slice(0,70)+" itinerary.txt",journeyText(current),"text/plain;charset=utf-8");
         break;

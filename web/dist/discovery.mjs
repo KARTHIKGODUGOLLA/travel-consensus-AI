@@ -70,25 +70,26 @@ async function request(url,ms=7000){
   return promise;
 }
 
-export async function search(input,center){
+export async function search(input,center,localOnly=true){
   const url=new URL("https://photon.komoot.io/api/");
   url.search=new URLSearchParams({q:input,limit:12,lang:"en"});
   if(center){
     url.searchParams.set("lat",center.lat);
     url.searchParams.set("lon",center.lng);
     const spread=Math.min(4,0.65/Math.max(0.1,Math.cos(center.lat*Math.PI/180)));
-    url.searchParams.set("bbox",[Math.max(-180,center.lng-spread),Math.max(-90,center.lat-0.65),Math.min(180,center.lng+spread),Math.min(90,center.lat+0.65)].join(","));
+    if(localOnly)url.searchParams.set("bbox",[Math.max(-180,center.lng-spread),Math.max(-90,center.lat-0.65),Math.min(180,center.lng+spread),Math.min(90,center.lat+0.65)].join(","));
   }
   const data=await request(url,5500);
   return unique(data.features.map(({properties:p,geometry})=>{
     const [lng,lat]=geometry.coordinates;
     const region=[...new Set([p.city,p.state,p.country].filter(x=>x&&x!==p.name))].join(", ");
-    return {name:p.name||p.street,region,lat,lng,category:(p.osm_value||"Place").replaceAll("_"," ")};
+    const address=[p.housenumber,p.street].filter(Boolean).join(" ");
+    return {name:p.name||address,region,lat,lng,category:(p.osm_value||"Place").replaceAll("_"," ")};
   }));
 }
 
 export function setupDestination(input){
-  const list=document.getElementById("destinations");
+  const list=document.getElementById(input.getAttribute("aria-controls"));
   let results=[],active=-1,timer,requestId=0;
   function close(){
     clearTimeout(timer);
@@ -100,13 +101,14 @@ export function setupDestination(input){
   }
   function choose(p){
     input.value=label(p);
+    input.setCustomValidity("");
     input.dataset.place=JSON.stringify(p);
     close();
   }
   function render(items,hint){
     results=items;
     active=-1;
-    list.innerHTML=items.map((p,i)=>`<div role="option" aria-selected="false" id="dest-${i}" data-index="${i}">${icon("pin",17)}<span>${e(p.name)}<small>${e(p.region)}</small></span></div>`).join("")||`<div class="dest-hint">${e(hint)}</div>`;
+    list.innerHTML=items.map((p,i)=>`<div role="option" aria-selected="false" id="${list.id}-${i}" data-index="${i}">${icon("pin",17)}<span>${e(p.name)}<small>${e(p.region)}</small></span></div>`).join("")||`<div class="dest-hint">${e(hint)}</div>`;
     input.removeAttribute("aria-activedescendant");
     list.hidden=false;
     input.setAttribute("aria-expanded","true");
@@ -123,6 +125,7 @@ export function setupDestination(input){
     },420);
   }
   input.addEventListener("focus",update);
+  input.addEventListener("click",()=>{if(list.hidden)update();});
   input.addEventListener("input",()=>{delete input.dataset.place;update();});
   input.addEventListener("blur",close);
   list.addEventListener("mousedown",ev=>ev.preventDefault());
@@ -138,7 +141,7 @@ export function setupDestination(input){
     ev.preventDefault();
     active=ev.key==="ArrowDown"?(active+1)%results.length:(active<1?results.length:active)-1;
     [...list.children].forEach((el,i)=>el.setAttribute("aria-selected",i===active));
-    input.setAttribute("aria-activedescendant",`dest-${active}`);
+    input.setAttribute("aria-activedescendant",`${list.id}-${active}`);
     list.children[active].scrollIntoView({block:"nearest"});
   });
 }

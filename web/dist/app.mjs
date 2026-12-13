@@ -66,7 +66,7 @@ function paint() {
   planNav.toggleAttribute("data-current",r!=="saved");savedNav.toggleAttribute("data-current",r==="saved");
   if(r==="saved"){savedNav.setAttribute("aria-current","page");planNav.removeAttribute("aria-current");}
   else{planNav.setAttribute("aria-current","page");savedNav.removeAttribute("aria-current");}
-  document.title=(validPlan?trip.brief.title:r==="saved"?"Saved trips":r==="setup"?"Trip details":r==="journey"?world.current.destination+" itinerary":"Travel planner")+" · Triageable";
+  document.title=(validPlan?trip.brief.title:r==="saved"?"Saved trips":r==="setup"?"Trip details":r==="journey"?(world.current.origin?world.current.origin+" to ":"")+world.current.destination+" itinerary":"Travel planner")+" · Triageable";
 }
 function modal(title,body) {
   if(!dialog.open) modalTrigger=document.activeElement;
@@ -74,7 +74,7 @@ function modal(title,body) {
   if(!dialog.open) dialog.showModal();
   dialog.scrollTop=0;
 }
-dialog.addEventListener("close",()=>{if(modalTrigger?.isConnected) modalTrigger.focus({preventScroll:true});});
+dialog.addEventListener("close",()=>{if(dialog.open)return;dialog.replaceChildren();if(modalTrigger?.isConnected) modalTrigger.focus({preventScroll:true});});
 dialog.addEventListener("click",ev=>{if(ev.target===dialog){const r=dialog.getBoundingClientRect();if(ev.clientX<r.left||ev.clientX>r.right||ev.clientY<r.top||ev.clientY>r.bottom) dialog.close();}});
 window.addEventListener("hashchange",()=>{paint();main.focus({preventScroll:true});window.scrollTo(0,0);});
 window.addEventListener("storage",ev=>{if((ev.key?.startsWith(prefix)||ev.key?.startsWith("triageable.destination.")) && route()==="saved")paint();});
@@ -84,7 +84,7 @@ document.addEventListener("click",event=>{
   const act=button.dataset.act,id=button.dataset.id ?? "";
   if(act==="close-dialog"){dialog.close();return;}
   if(act==="help") {
-    modal("How Triageable works",`<ol class="guide-steps"><li><b>Set up your trip.</b><p>Enter any destination, choose your dates, and tell us how many people are going.</p></li><li><b>Make room for everyone.</b><p>Search Explore for sights and food. Add a stop to a day or save it to your wishlist. Drag stops to reorder or move them between days. On mobile, use Edit.</p></li><li><b>Make it yours.</b><p>Save your trip in this browser or download an itinerary to send to your group.</p></li></ol><div class="dialog-actions"><button class="primary" data-act="close-dialog">Got it</button></div>`);return;
+    modal("How Triageable works",`<ol class="guide-steps"><li><b>Set up your trip.</b><p>Choose where you’re starting, where you’re headed, and how you’ll travel. You can leave the end date open.</p></li><li><b>Make room for everyone.</b><p>Add places along the way or explore sights and food near your destination. Save ideas to your wishlist. Drag stops to reorder or move them between days. On mobile, use Edit.</p></li><li><b>Make it yours.</b><p>Save your trip in this browser or download an itinerary to send to your group.</p></li></ol><div class="dialog-actions"><button class="primary" data-act="close-dialog">Got it</button></div>`);return;
   }
   if(act==="sample") {
     const t=THEMES.find(t=>t.id===id);if(!t)return;
@@ -185,7 +185,7 @@ document.addEventListener("submit",event=>{
   const form=event.target;if(!["quick-form","setup-form","stop-form"].includes(form.id))return;
   event.preventDefault();const f=new FormData(form);
   if(form.id==="quick-form"){
-    if(!String(f.get("destination")||"").trim()){form.elements.destination.focus();return;}world.start(form);return;
+    world.start(form);return;
   }
   if(form.id==="setup-form"){
     try {readSetup();const prior=editing?trip:null;trip=generate(brief,prior);if(!prior)transientSaved=false;editing=false;day=0;let ok=true;if(isSaved())ok=save();keep();go("plan");if(ok)message("Your itinerary is ready.");}
