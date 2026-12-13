@@ -6,11 +6,16 @@ export function normalize(value){
   return value.normalize("NFD").replace(/\p{M}/gu,"").toLowerCase().replace(/[^\p{L}\p{N}]+/gu," ").trim();
 }
 const aliases=new Map([
-  ["nyc","new york"],["new york city","new york"],["la","los angeles"],["sf","san francisco"],
+  ["washington dc","washington d c"],["nyc","new york"],["new york city","new york"],["la","los angeles"],["sf","san francisco"],
   ["bangalore","bengaluru"],["bombay","mumbai"],["madras","chennai"],["paris france","paris"],
   ["tokio","tokyo"],["boston ma","boston"],["ny","new york"],["zuerich","zurich"]
 ]);
 const extras=[
+  ["Sturbridge","Massachusetts, USA",42.108,-72.084],["Worcester","Massachusetts, USA",42.263,-71.802],
+  ["Albany","New York, USA",42.65,-73.76],["Hartford","Connecticut, USA",41.76,-72.68],
+  ["Providence","Rhode Island, USA",41.824,-71.413],["New Haven","Connecticut, USA",41.308,-72.928],
+  ["Vellore","India",12.92,79.14],["Portland","Maine, USA",43.66,-70.25],
+
   ["Interlaken","Switzerland",46.6863,7.8632],["Lucerne","Switzerland",47.0502,8.3093],
   ["Zermatt","Switzerland",46.0207,7.7491],["Grindelwald","Switzerland",46.6242,8.0414],
   ["Santorini","Greece",36.4162,25.4325],["Bali","Indonesia",-8.5069,115.2625],
@@ -56,7 +61,7 @@ export function localSearch(input){
 }
 
 const cache=new Map();
-async function request(url,ms=7000){
+export async function request(url,ms=7000){
   const id=url.toString();
   if(cache.has(id))return cache.get(id);
   const controller=new AbortController();
@@ -146,9 +151,11 @@ export function setupDestination(input){
   });
 }
 
-export function localDestination(input){
+export function localDestination(input,near){
   const q=normalize(input);
-  return localSearch(input).find(p=>normalize(p.name)===(aliases.get(q)||q)||normalize(label(p))===q);
+  const matches=localSearch(input).filter(p=>normalize(p.name)===(aliases.get(q)||q)||normalize(label(p))===q);
+  if(located(near))matches.sort((a,b)=>distance(a,near)-distance(b,near));
+  return matches[0];
 }
 
 export function initialPlaces(center){

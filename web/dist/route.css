@@ -120,3 +120,42 @@
   .route-form .route-field input[type=date] {font-size:.93rem}
   .trip-details {line-height:1.5}
 }
+
+.draft-card,.draft-status {background:#edf3eb;border-radius:14px;padding:15px 18px;color:#204c37;margin:0 0 16px}
+.draft-head,.draft-status,.pick-actions {display:flex;align-items:center;gap:10px}
+.draft-head strong {font-size:1.04rem;overflow-wrap:anywhere}
+.draft-head svg {flex-shrink:0}
+.draft-card p,.draft-status p,.draft-choice p {font-size:.92rem;line-height:1.5;margin:.24em 0}
+.draft-card details {font-size:.9rem;margin-top:7px}
+.draft-card summary {font-weight:600;cursor:pointer}
+.draft-link,.pick-actions a {color:#21583e;font-weight:650;font-size:.9rem;text-decoration:underline;text-underline-offset:3px;padding:3px 0;background:none}
+.draft-head .draft-link {margin-left:auto}
+.pick-actions {gap:4px 16px;flex-wrap:wrap;margin-top:6px}
+.draft-choice {border-top:1px solid var(--line);padding:15px 0}
+.draft-warning,.pick-check {color:#79401f;font-size:.9rem}
+.stop-body .pick-reason {font-size:.92rem;line-height:1.45;color:#46594b}
+.schedule-stop:has(.pick-reason) {align-items:start;border-color:#d6dfd4}
+.schedule-stop:has(.pick-reason) .grip {margin-top:5px}
+.schedule-stop:has(.pick-reason) .stop-body time {color:#356247;font-weight:650}
+.draft-loader {width:24px;height:24px;border:3px solid #bbd4bd;border-top-color:#285c43;border-radius:50%;flex:none;animation:draft-spin 1s linear infinite}
+@keyframes draft-spin {to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){.draft-loader{animation:none}}
+@media(max-width:540px){
+  .draft-card {padding:13px 14px}
+  .schedule-stop:has(.pick-reason) .grip{width:8px}
+  .schedule-stop:has(.pick-reason) .icon-btn{width:32px}
+  .pick-actions {gap:4px 12px}
+  .home .hero-copy>p:last-child {width:85%}
+}
+
+@media(max-width:580px){
+  .trip-intro {margin:18px 0}
+  .route-summary {grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 8px;padding:13px;margin-bottom:14px}
+  .route-summary .endpoint-summary {grid-column:auto;align-items:flex-start;gap:7px}
+  .endpoint-summary .route-badge {height:22px;width:22px;font-size:.8rem}
+  .endpoint-summary strong {font-size:.89rem}
+  .route-summary .text-btn {padding:2px 0}
+  .plan-notes {margin-bottom:14px}
+  .trip-grid {padding-top:10px;gap:13px}
+  .trip-grid .sheet-title {margin-bottom:14px}
+}

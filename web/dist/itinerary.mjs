@@ -72,7 +72,7 @@ export function leg(a,b,mode){
   return `${km.toFixed(1)} km · ${duration} ${mode==="drive"?"drive":"walk"} est.`;
 }
 export function mapLink(p,t){
-  const query=located(p)?`${p.lat},${p.lng}`:t.origin?(p.query||p.name):`${p.query||p.name}, ${t.destination}`;
+  const query=p.pick&&p.query?(p.pick.region||p.pick.unplaced?p.query:p.query+" near "+p.lat+","+p.lng):located(p)?`${p.lat},${p.lng}`:t.origin?(p.query||p.name):`${p.query||p.name}, ${t.destination}`;
   return "https://www.google.com/maps/search/?api=1&query="+encodeURIComponent(query);
 }
 export function directions(a,b,mode){
@@ -97,13 +97,15 @@ export function journeyText(t){
     lines.push("From "+t.originLabel,"To "+t.destinationLabel,"Travel by "+transportModes[t.transport]);
     lines.push("Start "+t.start,t.openEnded?"End date open":"End "+dayAt(t.start,t.days.length-1));
     if(routeLink(t))lines.push(routeLink(t));
+    if(t.plan)lines.push("Draft times only. Confirm the route, hours and availability before travel.");
   }
   if(t.budget)lines.push("Trip budget: USD "+t.budget);
   t.days.forEach((stops,i)=>{
     lines.push("",`Day ${i+1} · ${dayAt(t.start,i)}`);
     stops.forEach((s,j)=>{
-      if(j&&supportsEstimates(t)&&leg(stops[j-1],s,t.mode))lines.push("  "+leg(stops[j-1],s,t.mode));
+      if(j&&!s.pick&&!stops[j-1].pick&&supportsEstimates(t)&&leg(stops[j-1],s,t.mode))lines.push("  "+leg(stops[j-1],s,t.mode));
       lines.push(`${s.time}  ${s.name}`,mapLink(s,t));
+      if(s.pick)lines.push(s.pick.unplaced?"Choose a location · tentative":s.pick.kind+" · allow "+s.pick.duration+" min · confirm hours");
       if(s.notes)lines.push(s.notes);
     });
   });

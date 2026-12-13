@@ -84,7 +84,7 @@ document.addEventListener("click",event=>{
   const act=button.dataset.act,id=button.dataset.id ?? "";
   if(act==="close-dialog"){dialog.close();return;}
   if(act==="help") {
-    modal("How Triageable works",`<ol class="guide-steps"><li><b>Set up your trip.</b><p>Choose where you’re starting, where you’re headed, and how you’ll travel. You can leave the end date open.</p></li><li><b>Make room for everyone.</b><p>Add places along the way or explore sights and food near your destination. Save ideas to your wishlist. Drag stops to reorder or move them between days. On mobile, use Edit.</p></li><li><b>Make it yours.</b><p>Save your trip in this browser or download an itinerary to send to your group.</p></li></ol><div class="dialog-actions"><button class="primary" data-act="close-dialog">Got it</button></div>`);return;
+    modal("How Triageable works",`<ol class="guide-steps"><li><b>Set up your trip.</b><p>Choose where you’re starting, where you’re headed, and how you’ll travel. You can leave the end date open.</p></li><li><b>Review your first plan.</b><p>We’ll suggest stops based on your route, timing and notes. Check the details, swap suggestions or add your own. Save ideas to your wishlist. Drag stops to reorder or move them between days. On mobile, use Edit.</p></li><li><b>Make it yours.</b><p>Save your trip in this browser or download an itinerary to send to your group.</p></li></ol><div class="dialog-actions"><button class="primary" data-act="close-dialog">Got it</button></div>`);return;
   }
   if(act==="sample") {
     const t=THEMES.find(t=>t.id===id);if(!t)return;

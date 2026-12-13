@@ -14,7 +14,7 @@ export function home(b) {
       <div class="hero-veil"></div>
       <div class="hero-copy"><p class="eyebrow">${icon("compass",16)} TRIP PLANNER</p>
         <h1 id="page-title">Your route,<br><em>your pace.</em></h1>
-        <p>Start with two places. Plan the stops in between.</p>
+        <p>Tell us where you’re going. We’ll suggest stops along the way.</p>
       </div>
     </section>
     <form id="quick-form" class="route-form" aria-label="Plan a route">

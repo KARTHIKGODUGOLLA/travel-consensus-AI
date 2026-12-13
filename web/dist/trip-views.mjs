@@ -1,3 +1,4 @@
+import {draftSummary,pickInfo} from "./draft-ui.mjs";
 import {e,icon,select} from "./ui.mjs";
 import {dateLabel,dayAt} from "./planner.mjs";
 import {routeFields} from "./route-form.mjs";
@@ -15,12 +16,12 @@ export function workspace(t,kept){
       <button data-w="details" class="trip-details" title="Edit trip details">${icon("calendar",16)} ${range(t)} · ${t.transport?e(transportModes[t.transport])+" · ":""}${t.people} traveler${t.people===1?"":"s"} ${t.budget?"· $"+e(t.budget)+" budget":""} ${icon("edit",15)}</button>
     </div>
     <div class="trip-tools">
-      <button class="secondary" data-w="export">${icon("download",17)} Download</button>
+      <button class="secondary" data-w="export" ${t.pending?"disabled":""}>${icon("download",17)} Download</button>
       <button class="primary" data-w="save">${icon(kept?"check":"bookmark",17)} ${kept?"Saved":"Save trip"}</button>
     </div></header>
     ${t.origin?`<div class="route-summary">
-      <div class="endpoint-summary"><span class="route-badge">A</span><div><small>From</small><strong>${e(t.originLabel)}</strong></div></div>
-      <div class="endpoint-summary"><span class="route-badge">B</span><div><small>To</small><strong>${e(t.destinationLabel)}</strong></div></div>
+      <div class="endpoint-summary"><span class="route-badge">A</span><div><small>From</small><strong>${e(t.fromPoint?.region&&t.originLabel===t.origin?t.originLabel+", "+t.fromPoint.region:t.originLabel)}</strong></div></div>
+      <div class="endpoint-summary"><span class="route-badge">B</span><div><small>To</small><strong>${e(t.center?.region&&t.destinationLabel===t.destination?t.destinationLabel+", "+t.center.region:t.destinationLabel)}</strong></div></div>
       ${routeLink(t)?`<a class="text-btn" href="${e(routeLink(t))}" target="_blank" rel="noopener">${["train","bus","transit"].includes(t.transport)?"Check transit":"A to B directions"}</a>`:""}
       <button type="button" class="text-btn" data-w="details">Edit trip</button>
     </div>`:""}
@@ -45,26 +46,27 @@ export function navigation(t,day,tab){
 }
 function stopRow(t,day,s,i){
   const prev=t.days[day][i-1];
-  const travel=prev&&supportsEstimates(t)&&leg(prev,s,t.mode);
+  const travel=prev&&!prev.pick&&!s.pick&&supportsEstimates(t)&&leg(prev,s,t.mode);
   const attrs=`data-id="${e(s.id)}"`;
   return `<li>${travel?`<a class="leg" href="${e(directions(prev,s,t.mode))}" target="_blank" rel="noopener">${icon("route",15)} ${travel}</a>`:""}
     <div data-stop="${e(s.id)}" data-position="${i}" class="schedule-stop">
       <span class="grip" aria-hidden="true"></span>
       <button class="stop-focus" data-w="focus" ${attrs} ${located(s)?"":"disabled"} aria-label="Show ${e(s.name)} on map">${i+1}</button>
-      <div class="stop-body"><time>${e(s.time)}</time><h3>${e(s.name)}</h3>${s.notes?`<p>${e(s.notes)}</p>`:""}
-      <a href="${e(mapLink(s,t))}" target="_blank" rel="noopener">${located(s)?"Google Maps":"Search on Maps"}</a></div>
+      <div class="stop-body"><time>${e(s.time)}${s.pick?" · "+e(s.pick.kind)+" · "+e(s.pick.duration)+" min":""}</time><h3>${e(s.name)}</h3>${s.notes?`<p>${e(s.notes)}</p>`:""}
+      ${pickInfo(t,s)}</div>
       <button class="icon-btn" data-w="edit" ${attrs} aria-label="Edit ${e(s.name)}" title="Edit or move stop">${icon("edit",17)}</button>
     </div></li>`;
 }
 export function schedule(t,day,loading){
-  const stops=t.days[day],hasLeg=supportsEstimates(t)&&stops.some((p,i)=>located(p)&&located(stops[i-1]));
+  const stops=t.days[day],hasLeg=supportsEstimates(t)&&stops.some((p,i)=>!p.pick&&!stops[i-1]?.pick&&located(p)&&located(stops[i-1]));
   return `<section class="day-sheet" style="--day-color:${dayColor(day)}">
     <div class="sheet-title"><div><p class="eyebrow">DAY ${day+1} · ${count(stops.length)}</p>
     <h2>${dateTitle(dayAt(t.start,day))}</h2></div>
     ${hasLeg?`<select id="travel-mode" aria-label="Travel time estimates"><option value="walk">Walking</option><option value="drive" ${t.mode==="drive"?"selected":""}>Driving</option></select>`:""}</div>
-    ${!stops.length?`<div class="plan-empty">${icon("map",25)}<p>${t.origin?(t.transport==="flight"?"Add an airport, a connection or a place to visit after landing.":"Add a stop along the way or explore places near your destination."):(loading?"Looking for nearby places…":"Pick a place from Explore, or add a stop of your own.")}</p></div>`:""}
+    ${draftSummary(t,day)}
+    ${!stops.length&&!t.pending?`<div class="plan-empty">${icon("map",25)}<p>${t.origin?(t.transport==="flight"?"Add an airport, a connection or a place to visit after landing.":"Add a stop along the way or explore places near your destination."):(loading?"Looking for nearby places…":"Pick a place from Explore, or add a stop of your own.")}</p></div>`:""}
     <ol class="schedule" aria-label="Stops for day ${day+1}">${stops.map((s,i)=>stopRow(t,day,s,i)).join("")}</ol>
-    <div class="day-actions"><button class="primary" data-w="tab" data-tab="explore">${icon("compass",17)} Explore places</button>
+    <div class="day-actions" ${t.pending?"hidden":""}><button class="primary" data-w="tab" data-tab="explore">${icon("compass",17)} Explore places</button>
     <button class="secondary" data-w="add">${icon("plus",16)} Add a stop</button></div>
     ${stops.length>1?'<p class="trip-hint">Drag to reorder or move to another day. Times follow the new order.</p>':""}
     ${!t.center&&!loading?'<p class="trip-hint">Choose a location with Drop a pin to explore nearby places.</p>':""}
@@ -105,7 +107,7 @@ export function stopForm(t,day,stop,time,pin){
   const days=Object.fromEntries(t.days.map((_,i)=>[i,`Day ${i+1} · ${dateLabel(dayAt(t.start,i))}`]));
   return `<form id="world-stop" data-id="${e(stop?.id||"")}" data-day="${day}">
     ${pin?`<p class="trip-hint">Pinned at ${pin.lat.toFixed(4)}, ${pin.lng.toFixed(4)}</p>`:""}
-    <label class="field"><span>Place or activity</span><input name="name" required maxlength="160" placeholder="e.g. Lunch with friends" value="${e(stop?.name||"")}" autocomplete="off"></label>
+    <label class="field"><span>Place or activity</span><input name="name" required maxlength="160" placeholder="e.g. Lunch with friends" value="${e(stop?.pick?.unplaced?"":stop?.name||"")}" autocomplete="off"></label>
     ${!pin?'<div class="stop-matches" aria-live="polite"></div>':""}
     <div class="edit-pair">${select("day","Day",days,day)}<label class="field"><span>Start time</span><input name="time" type="time" required value="${e(time)}"></label></div>
     <label class="field"><span>Notes</span><textarea name="notes" rows="2" maxlength="500">${e(stop?.notes)}</textarea></label>
@@ -120,6 +122,7 @@ export function preferences(t){
     <label class="field"><span>Travelers</span><input name="people" min="1" max="6" type="number" required value="${t.people}"></label>`;
   return `<form id="trip-details">${t.origin?routeFields(t):dates}
     <label class="field"><span>Trip budget (USD)</span><input name="budget" type="number" min="0" step="0.01" placeholder="Optional" value="${e(t.budget)}"></label>
-    <fieldset><legend>Prioritize in Explore</legend>${["Sights","Food","Outdoors"].map(x=>`<label><input name="interests" type="checkbox" value="${x}" ${t.interests.includes(x)?"checked":""}> ${x}</label>`).join("")}</fieldset>
+    <fieldset><legend>Travel interests</legend>${["Sights","Food","Outdoors"].map(x=>`<label><input name="interests" type="checkbox" value="${x}" ${t.interests.includes(x)?"checked":""}> ${x}</label>`).join("")}</fieldset>
+    ${t.origin?'<p class="trip-hint">Saving rebuilds suggestions and keeps stops you added, edited or swapped. Set a time in your notes, for example “leave at 7 am” or “arrive at 2 pm”.</p>':""}
     <p class="trip-hint" id="detail-error" role="alert"></p><div class="dialog-actions"><button class="primary">Save changes</button></div></form>`;
 }

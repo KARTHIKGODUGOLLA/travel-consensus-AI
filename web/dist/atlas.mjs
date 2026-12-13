@@ -64,7 +64,11 @@ export function createAtlas(element,onPin){
         marker(trip.center,"B","#a15930","<span>Destination</span>");
         line.push(trip.center);
       }
-      for(let i=1;i<line.length;i++){
+      if(overview&&trip.plan?.path?.length){
+        const guide=trip.plan.source==="guide";
+        L.polyline(trip.plan.path,{color:"#2e644b",weight:4,opacity:.85,dashArray:guide?"8 7":null,interactive:false}).addTo(points);
+        bounds.push(...trip.plan.path);
+      }else for(let i=1;i<line.length;i++){
         const a=line[i-1],b=line[i];
         if(located(a)&&located(b)){
           L.polyline([[a.lat,a.lng],[b.lat,b.lng]],{color:"#245941",weight:3,opacity:.85,dashArray:trip.transport==="flight"?"3 9":"7 6",interactive:false}).addTo(points);

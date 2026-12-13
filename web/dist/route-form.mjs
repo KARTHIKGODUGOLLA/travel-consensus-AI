@@ -197,10 +197,11 @@ export function setupRouteForm(form,t){
 
 export function readRoute(form){
   const {origin,destination,transport,notes,people,end}=form.elements;
-  function point(input){
-    return JSON.parse(input.dataset.place||"null")||localDestination(input.value.trim());
+  function point(input,near){
+    return JSON.parse(input.dataset.place||"null")||localDestination(input.value.trim(),near);
   }
-  const fromPoint=point(origin),center=point(destination);
+  const first=point(origin),endPoint=point(destination,first);
+  const fromPoint=point(origin,endPoint),center=point(destination,fromPoint);
   return {
     origin:fromPoint?.name||origin.value.trim(),originLabel:origin.value.trim(),fromPoint,
     destination:center?.name||destination.value.trim(),destinationLabel:destination.value.trim(),center,

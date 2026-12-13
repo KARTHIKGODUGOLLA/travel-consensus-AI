@@ -1,3 +1,7 @@
+import {getRoute,discoveryForDraft,curated} from "./corridor.mjs";
+import {recommend,makeSlots,searchAreas,withDetours} from "./recommend.mjs";
+import {preferencesFor,inferInterests} from "./interests.mjs";
+import {draftChoices} from "./draft-ui.mjs";
 import {setupRouteForm,readRoute} from "./route-form.mjs";
 import {BY_ID} from "./catalog.mjs";
 import {dateLabel,newId} from "./planner.mjs";
@@ -60,7 +64,7 @@ export function worldPlanner({go,paint,message,modal}){
     const days=dayCount(f.get("start"),f.get("end"));
     if(!(days>=1&&days<=maxDays)){message("Choose a trip of 1 to 30 days.");return;}
     const t=createJourney(route.destination,f.get("start"),days,Number(f.get("people")),route.center);
-    Object.assign(t,route);
+    Object.assign(t,route,{pending:true});
     t.mode=["car","rental","taxi","motorcycle"].includes(route.transport)?"drive":"walk";
     open(t);
   }
@@ -111,9 +115,32 @@ export function worldPlanner({go,paint,message,modal}){
         showStop(day,null,position);
       });
     }else area.textContent="Map unavailable. Open a stop in Google Maps for directions.";
-    catalog=initialPlaces(current.center);
+    catalog=initialPlaces(current.center).map(p=>({...p,curated:true}));
     refresh();
     loadPlaces();
+  }
+  async function buildDraft(t,id){
+    const interestTask=inferInterests(t.notes);
+    const wiki=located(t.center)?wikiPlaces(t.center).catch(()=>[]):Promise.resolve([]);
+    const route=await getRoute(t);
+    if(id!==generation||!t.pending)return;
+    const {slots}=makeSlots(t,route,preferencesFor(t));
+    const areas=searchAreas(t,route,slots);
+    const results=discoveryForDraft(areas,[...catalog,...curated(route,t.center)],()=>id===generation&&t.pending).catch(()=>[]);
+    const [ai,around,extra]=await Promise.all([interestTask,results,Promise.race([wiki,new Promise(r=>setTimeout(()=>r([]),4200))])]);
+    if(id!==generation||!t.pending)return;
+    // Prefer map records with explicit restrictions over matching guide entries.
+    const guide=catalog.filter(p=>!around.some(x=>!x.limited&&samePlace(p,x)));
+    catalog=unique([...guide,...around,...extra]);
+    const candidates=await withDetours(t,route,catalog,ai);
+    if(id!==generation||!t.pending)return;
+    const draft=recommend(t,route,candidates,ai);
+    Object.assign(t,draft);
+    delete t.pending;
+    delete t.planError;
+    persist();
+    loading=false;
+    refresh();
   }
   async function loadPlaces(){
     const id=generation,t=current;
@@ -128,10 +155,18 @@ export function worldPlanner({go,paint,message,modal}){
       await Promise.allSettled([find("fromPoint",t.originLabel),find("center",t.destinationLabel||t.destination)]);
       if(id!==generation)return;
       persist();
-      if(!located(t.center)){
-        loading=false;refresh();return;
+      catalog=initialPlaces(t.center).map(p=>({...p,curated:true}));
+    }
+    if(t.pending){
+      try{await buildDraft(t,id);}
+      catch{
+        if(id!==generation||!t.pending)return;
+        delete t.pending;t.planError=true;loading=false;persist();refresh();
       }
-      catalog=initialPlaces(t.center);
+      return;
+    }
+    if(!located(t.center)){
+      loading=false;refresh();return;
     }
     const fill=()=>{
       if(!t.suggest||t.days.some(d=>d.length))return;
@@ -186,13 +221,15 @@ export function worldPlanner({go,paint,message,modal}){
     if(itinerary){
       caption="Lines connect stops in order. Travel times are estimates based on distance.";
       if(current.origin){
-        caption="Route preview · Lines show the order of your stops.";
+        caption=current.plan?.path&&all?(current.plan.source==="road"?"Base driving route from OSRM. Detours to pins are not included.":"Approximate corridor from the guide. Check directions before travel."):"Route preview · Lines show the order of mapped stops.";
         if(!loading&&(!located(current.fromPoint)||!located(current.center)))caption="Some places couldn’t be mapped. Edit trip details to select a search result.";
       }
     }
     document.querySelector(".map-caption").textContent=caption;
   }
   function refresh(){
+    const exportBtn=document.querySelector('[data-w="export"]');
+    if(exportBtn)exportBtn.disabled=Boolean(current.pending);
     const side=document.querySelector(".trip-sidebar");
     if(!side)return;
     const left=side.scrollLeft,top=side.scrollTop;
@@ -263,6 +300,7 @@ export function worldPlanner({go,paint,message,modal}){
     modal(stop?"Edit stop":"Add a stop",stopForm(current,target,stop,stop?.time||nextTime(current.days[target]),pin));
   }
   function changed(note){
+    if(current.pending){delete current.pending;loading=false;}
     delete current.suggest;
     const ok=persist();
     document.querySelector("#dialog").close();
@@ -275,10 +313,11 @@ export function worldPlanner({go,paint,message,modal}){
     const source=current.days[from],old=source.find(s=>s.id===form.dataset.id);
     day=Number(f.get("day"));
     const stop={...old,id:old?.id||newId(),name,time:f.get("time"),notes:f.get("notes").trim()};
+    if(old?.pick){delete stop.pick;delete stop.alternatives;}
     if(pin||!old||name!==old.name){
       stop.query=name;
       const match=catalog.find(p=>normalize(p.name)===normalize(name));
-      const point=pin||match;
+      const point=pin||match;stop.category=point?.category;
       stop.lat=point?.lat;stop.lng=point?.lng;
     }
     if(old)source.splice(source.indexOf(old),1);
@@ -292,18 +331,23 @@ export function worldPlanner({go,paint,message,modal}){
     const n=f.get("end")?dayCount(f.get("start"),f.get("end")):Math.max(1,current.days.findLastIndex(d=>d.length)+1);
     const error=document.querySelector("#detail-error");
     if(!(n>=1&&n<=maxDays)){error.textContent="Choose a trip of 1 to 30 days.";return;}
-    if(current.days.slice(n).some(d=>d.length)){error.textContent="Move the stops on later days before shortening this trip.";return;}
+    if(current.days.slice(n).some(d=>d.some(s=>!s.pick||s.kept))){error.textContent="Move the stops on later days before shortening this trip.";return;}
     current.days=Array.from({length:n},(_,i)=>current.days[i]||[]);
     if(current.origin){
       const route=readRoute(form);
+      const different=current.originLabel!==route.originLabel||current.destinationLabel!==route.destinationLabel||current.transport!==route.transport;
       Object.assign(current,route);
+      if(different)delete current.plan;
+      // Preserve user choices but remove obsolete claims after any route change.
+      for(const stop of current.days.flat())if(stop.kept){delete stop.pick;delete stop.alternatives;}
+      current.pending=true;
       current.mode=["car","rental","taxi","motorcycle"].includes(route.transport)?"drive":"walk";
       query="";matches=[];category="All";tab="day";all=true;
     }
     Object.assign(current,{start:f.get("start"),people:Number(f.get("people")),budget:f.get("budget"),interests:f.getAll("interests")});
     day=Math.min(day,n-1);
     persist();paint();
-    if(current.interests.includes("Food"))loadFood();
+    if(!current.pending&&current.interests.includes("Food"))loadFood();
   }
   function toggleWish(p){
     const index=current.wishlist.findIndex(s=>samePlace(p,s));
@@ -312,7 +356,10 @@ export function worldPlanner({go,paint,message,modal}){
     changed(index===-1?"Saved to wishlist.":"Removed from wishlist.");
   }
   function move(from,id,to,index){
+    const affected=[...current.days[from],...current.days[to]];
+    const original=affected.map(s=>s.time);
     if(!moveStop(current,from,id,to,index))return;
+    affected.forEach((s,i)=>{if(s.time!==original[i]||s.id===id){delete s.pick;delete s.alternatives;}});
     day=to;tab="day";all=false;
     changed("Schedule updated.");
   }
@@ -393,6 +440,21 @@ export function worldPlanner({go,paint,message,modal}){
     if(!current)return;
     const p=places[Number(index)];
     switch(action){
+      case "retry-draft":
+        current.pending=true;persist();paint();break;
+      case "alternatives":{
+        const s=current.days[day].find(s=>s.id===id);
+        if(s)modal("Choose a different stop",draftChoices(current,s));
+        break;
+      }
+      case "replace-pick":{
+        const s=current.days[day].find(s=>s.id===id);
+        const alt=s?.alternatives?.[Number(index)];
+        if(!alt||current.days.flat().some(x=>samePlace(x,alt)))break;
+        const {alternatives,...original}=s;
+        Object.assign(s,alt,{id,alternatives:[original,...alternatives.filter(a=>a!==alt)],kept:true});
+        changed("Stop replaced.");break;
+      }
       case "save":
         if(persist(true)){paint();message("Saved in this browser. Future edits save automatically.");}
         break;
