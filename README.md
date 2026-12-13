@@ -1,5 +1,11 @@
 # Travel Consensus AI
 
+## Triageable web planner
+
+[Open Triageable](https://triageable.com/) or [run it locally](web/README.md). Build a day-by-day itinerary for any destination, edit activities and times, save trips in your browser, and download a copy to share. The Boston collection also offers curated stops and group preference planning.
+
+## Original Streamlit prototype
+
 A Python and Streamlit prototype for planning a group trip around competing
 preferences. It shows itinerary tradeoffs, collects feedback, previews a
 disruption replan, and demonstrates preference-weight updates after a trip.
